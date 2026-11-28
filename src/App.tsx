@@ -56,7 +56,6 @@ import { HardwareInventoryPanel } from './components/workspace/HardwareInventory
 import { DrawingStudioPanel } from './components/workspace/DrawingStudioPanel';
 import { CompanySettingsPanel } from './components/workspace/CompanySettingsPanel';
 import { DocumentPreviewHub } from './components/workspace/DocumentPreviewHub';
-// استيراد Supabase
 import { supabase } from './lib/supabase';
 
 type WorkspaceTab =
@@ -103,36 +102,43 @@ export default function App() {
 
   // جلب المشاريع من Supabase عند تسجيل الدخول
   useEffect(() => {
-    if (!user) return;
+    if (!user) {
+      setIsProjectsLoading(false);
+      return;
+    }
 
     const fetchProjects = async () => {
       setIsProjectsLoading(true);
-      const { data, error } = await supabase
-        .from('projects')
-        .select('*')
-        .order('updated_at', { ascending: false });
+      try {
+        const { data, error } = await supabase
+          .from('projects')
+          .select('*')
+          .order('updated_at', { ascending: false });
 
-      if (error) {
-        console.error('Error fetching projects:', error);
-        showToast(tr('فشل جلب المشاريع من السحابة.', 'Failed to fetch projects from cloud.'));
-      } else if (data) {
-        const loadedProjects = data.map((row) => row.data as ProjectData);
+        if (error) throw error;
+
+        const loadedProjects = (data || []).map((row) => row.data as ProjectData);
         
-        // إذا لم يكن هناك أي مشروع، قم بإنشاء مشروع فارغ افتراضي
         if (loadedProjects.length === 0) {
           const fresh = createBlankProject('مشروع جديد');
           loadedProjects.push(fresh);
-          await saveProjectToCloud(fresh);
+          saveProjectToCloud(fresh).catch(console.error); 
         }
 
         setProjects(loadedProjects);
         setActiveProjectId(loadedProjects[0].id);
+      } catch (err) {
+        console.error('Error fetching projects:', err);
+        showToast(tr('فشل الاتصال بقاعدة البيانات. يرجى التحقق من إعدادات Supabase.', 'Failed to connect to database.'));
+        const fallbackProject = createBlankProject('مشروع مؤقت (غير متصل)');
+        setProjects([fallbackProject]);
+        setActiveProjectId(fallbackProject.id);
+      } finally {
+        setIsProjectsLoading(false);
       }
-      setIsProjectsLoading(false);
     };
 
     fetchProjects();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
   const activeProject = useMemo(
@@ -140,7 +146,7 @@ export default function App() {
     [projects, activeProjectId]
   );
 
-  // حفظ إعدادات الشركة محلياً (لأنها لا تحتاج للسحابة حالياً)
+  // حفظ إعدادات الشركة محلياً
   useEffect(() => {
     try {
       localStorage.setItem(COMPANY_STORAGE_KEY, JSON.stringify(company));
@@ -157,7 +163,6 @@ export default function App() {
     setTimeout(() => setToastMessage((prev) => (prev === msg ? null : prev)), 3200);
   };
 
-  // دالة مساعدة لحفظ مشروع في Supabase
   const saveProjectToCloud = async (project: ProjectData) => {
     if (!user) return;
     const { error } = await supabase.from('projects').upsert({
@@ -178,7 +183,7 @@ export default function App() {
       prev.map((p) => {
         if (p.id === activeProject.id) {
           const updated = updater(p);
-          saveProjectToCloud(updated); // حفظ غير متزامن في الخلفية
+          saveProjectToCloud(updated);
           return updated;
         }
         return p;
@@ -211,7 +216,6 @@ export default function App() {
   const handleDeleteProject = async (id: string) => {
     if (projects.length <= 1) return;
     
-    // حذف من قاعدة البيانات
     const { error } = await supabase.from('projects').delete().eq('id', id);
     if (error) {
       showToast(tr('فشل حذف المشروع.', 'Failed to delete project.'));
@@ -329,6 +333,7 @@ export default function App() {
   };
 
   const handleExportProjectJson = () => {
+    if (!activeProject) return;
     const blob = new Blob([JSON.stringify(activeProject, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -385,19 +390,38 @@ export default function App() {
   const validTabIds = navLinks.map((l) => l.id);
   const safeTab: WorkspaceTab = validTabIds.includes(activeTab) ? activeTab : 'preview';
 
-  if (isAuthLoading || isProjectsLoading) {
+  // ==========================================
+  // ✨ هنا تم إصلاح منطق الترتيب (Render Logic) ✨
+  // ==========================================
+
+  // 1. التحقق من الجلسة أولاً
+  if (isAuthLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-sm font-semibold text-slate-600 flex items-center gap-2">
           <div className="w-4 h-4 border-2 border-blue-700 border-t-transparent rounded-full animate-spin"></div>
-          {tr('جارٍ تحميل النظام...', 'Loading system...')}
+          {tr('جارٍ التحقق من الهوية...', 'Checking auth...')}
         </div>
       </div>
     );
   }
 
+  // 2. إذا لم يكن هناك مستخدم، أظهر شاشة الدخول فوراً
   if (!user) return <LoginPage />;
-  if (!activeProject) return null; // حماية إضافية
+
+  // 3. بعد الدخول، تحقق من تحميل المشاريع
+  if (isProjectsLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <div className="text-sm font-semibold text-slate-600 flex items-center gap-2">
+          <div className="w-4 h-4 border-2 border-blue-700 border-t-transparent rounded-full animate-spin"></div>
+          {tr('جارٍ تحميل المشاريع...', 'Loading projects...')}
+        </div>
+      </div>
+    );
+  }
+
+  if (!activeProject) return null; // حماية إضافية في حال لم يجد أي مشروع
 
   return (
     <div dir={dir} className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
