@@ -49,7 +49,7 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
       const reader = new FileReader();
       reader.onload = (event) => {
         if (event.target?.result) {
-          setImages((prev) => [...prev, event.target!.result as string]);
+        setImages((prev) => [...prev, event.target!.result as string]);
         }
       };
       reader.readAsDataURL(file);
@@ -71,24 +71,19 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
     setExtractedData(null);
 
     try {
-      // الاتصال بالدالة الخلفية الآمنة في Vercel
       const response = await fetch('/api/extract', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ images, additionalText }),
       });
 
-      // التحقق من حالة الاستجابة قبل قراءة البيانات
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
         throw new Error(errorData.error || `فشل الاتصال بالخادم (رمز ${response.status})`);
       }
 
-      // قراءة النص بأمان لمنع خطأ JSON
       const text = await response.text();
-      if (!text) {
-        throw new Error('لم يتم استلام أي بيانات من الخادم.');
-      }
+      if (!text) throw new Error('لم يتم استلام أي بيانات من الخادم.');
 
       const parsedData: ExtractedPayload = JSON.parse(text);
       setExtractedData(parsedData);
@@ -101,7 +96,16 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
     }
   };
 
-  const cancelExtraction = () => setExtractedData(null);
+  // دالة مساعدة للتعامل مع الأزرار وإغلاق الشاشة فوراً
+  const handleApply = (mode: 'replace_cameras' | 'append_cameras') => {
+    if (!extractedData) return;
+    onApplyExtracted(extractedData, mode);
+    
+    // إعادة تعيين الشاشة فوراً بعد الحفظ لتجنب الضغط المتكرر
+    setExtractedData(null);
+    setImages([]);
+    setAdditionalText('');
+  };
 
   return (
     <div className="max-w-4xl mx-auto space-y-6 pb-20">
@@ -197,22 +201,22 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
           {/* أزرار الإجراءات */}
           <div className="flex flex-col sm:flex-row items-center gap-3 justify-end pt-4 border-t border-slate-100">
             <button
-              onClick={cancelExtraction}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+              onClick={() => setExtractedData(null)}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               إلغاء وتجاهل
             </button>
             <button
-              onClick={() => onApplyExtracted(extractedData, 'append_cameras')}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors"
+              onClick={() => handleApply('append_cameras')}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               إضافة للبيانات الحالية
             </button>
             <button
-              onClick={() => onApplyExtracted(extractedData, 'replace_cameras')}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+              onClick={() => handleApply('replace_cameras')}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               تأكيد واستبدال المشروع
@@ -278,7 +282,7 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
             <button
               onClick={handleExtract}
               disabled={isLoading || images.length === 0}
-              className="inline-flex items-center gap-2 px-8 py-3 text-sm font-bold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
+              className="inline-flex items-center gap-2 px-8 py-3 text-sm font-bold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors cursor-pointer"
             >
               {isLoading ? (
                 <><Loader2 className="w-5 h-5 animate-spin" /> جاري التحليل واستخراج البيانات...</>
