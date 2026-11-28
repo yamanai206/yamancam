@@ -1,5 +1,15 @@
 import React, { useState, useRef } from 'react';
-import { Upload, X, Sparkles, AlertCircle, Loader2, Image as ImageIcon, CheckCircle2, RotateCcw } from 'lucide-react';
+import { 
+  Upload, 
+  X, 
+  Sparkles, 
+  AlertCircle, 
+  Loader2, 
+  Image as ImageIcon, 
+  CheckCircle2, 
+  RotateCcw,
+  Plus // <--- تمت إضافة هذه الأيقونة هنا
+} from 'lucide-react';
 import { GoogleGenAI } from '@google/genai';
 import { ExtractedPayload } from '../../types/project';
 
@@ -132,7 +142,6 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
     }
 
     if (success && parsedData) {
-      // هنا التغيير: نقوم بحفظ البيانات في الحالة بدلاً من إرسالها فوراً
       setExtractedData(parsedData);
     } else {
       const errorMessage = lastError?.message || 'حدث خطأ غير متوقع.';
@@ -142,7 +151,6 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
     setIsLoading(false);
   };
 
-  // دالة للتراجع عن الاستخراج وإلغاء المراجعة
   const cancelExtraction = () => {
     setExtractedData(null);
   };
@@ -154,7 +162,6 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
         <p className="text-sm text-slate-500">ارفع لقطات الشاشة، وسيقوم النظام بقراءتها لتعرض لك البيانات قبل إضافتها.</p>
       </div>
 
-      {/* شاشة المراجعة تظهر فقط إذا كانت هناك بيانات مستخرجة */}
       {extractedData ? (
         <div className="bg-white border-2 border-emerald-500 rounded-xl p-6 shadow-lg animate-in fade-in zoom-in duration-300">
           <div className="flex items-center gap-3 border-b border-slate-100 pb-4 mb-4">
@@ -214,7 +221,6 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
           </div>
         </div>
       ) : (
-        /* واجهة الرفع الأصلية */
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div 
