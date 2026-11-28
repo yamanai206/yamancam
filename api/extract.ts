@@ -1,41 +1,31 @@
 // api/extract.ts
 import { GoogleGenAI } from '@google/genai';
 
-export const config = {
-  runtime: 'edge', // استخدام Edge Runtime لأداء أفضل وتوافق مع Vercel
-};
+// ملاحظة: تمت إزالة إعدادات Edge Runtime. 
+// Vercel سيستخدم بيئة Node.js الافتراضية التي تدعم process.env بشكل كامل.
 
-export default async function handler(req: Request) {
+export default async function handler(req: any, res: any) {
   // 1. التأكد من أن الطلب هو POST
   if (req.method !== 'POST') {
-    return new Response(JSON.stringify({ error: 'Method not allowed' }), {
-      status: 405,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return res.status(405).json({ error: 'Method not allowed' });
   }
 
   try {
-    // 2. قراءة البيانات من الطلب
-    const { images, additionalText } = await req.json();
+    // 2. استخراج البيانات من جسم الطلب (req.body يعمل مباشرة في Node.js)
+    const { images, additionalText } = req.body;
 
     if (!images || images.length === 0) {
-      return new Response(JSON.stringify({ error: 'No images provided' }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return res.status(400).json({ error: 'No images provided' });
     }
 
-    // 3. قراءة المفتاح السري من متغيرات البيئة (بدون VITE_)
+    // 3. قراءة المفتاح السري من متغيرات البيئة
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       console.error('GEMINI_API_KEY is not set in environment variables.');
-      return new Response(JSON.stringify({ error: 'Server configuration error: API key missing.' }), {
-        status: 500,
-        headers: { 'Content-Type': 'application/json' },
-      });
+      return res.status(500).json({ error: 'Server configuration error: API key missing.' });
     }
 
-    // 4. تهيئة Gemini واستدعاء النموذج
+    // 4. تهيئة Gemini
     const ai = new GoogleGenAI({ apiKey });
     
     // تحويل الصور إلى الصيغة التي يتوقعها Gemini
@@ -46,6 +36,7 @@ export default async function handler(req: Request) {
       },
     }));
 
+    // 5. تجهيز الأمر (Prompt)
     const prompt = `
       أنت خبير في أنظمة كاميرات المراقبة. قم باستخراج بيانات المشروع من هذه الصور.
       ${additionalText ? `معلومات إضافية من المستخدم: ${additionalText}` : ''}
@@ -65,9 +56,9 @@ export default async function handler(req: Request) {
       }
     `;
 
-    // استخدام النموذج الخفيف المناسب للمهام البسيطة
+    // 6. إرسال الطلب إلى Gemini
     const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite',
+      model: 'gemini-3.5-flash-lite', // النموذج الخفيف السريع
       contents: [{ role: 'user', parts: [{ text: prompt }, ...imageParts] }],
       config: {
         responseMimeType: 'application/json',
@@ -79,17 +70,11 @@ export default async function handler(req: Request) {
       throw new Error('No response text from Gemini.');
     }
 
-    // 5. إرجاع النتيجة إلى الواجهة الأمامية
-    return new Response(responseText, {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    // 7. إرجاع النتيجة بنجاح إلى الواجهة الأمامية
+    return res.status(200).json(JSON.parse(responseText));
 
   } catch (error: any) {
     console.error('Error in /api/extract:', error);
-    return new Response(JSON.stringify({ error: error.message || 'Internal server error' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return res.status(500).json({ error: error.message || 'Internal server error' });
   }
 }
