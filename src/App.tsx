@@ -67,22 +67,6 @@ type WorkspaceTab =
   | 'preview'
   | 'users';
 
-const COMPANY_STORAGE_KEY = 'yamancam_company_v1';
-
-function loadCompanySettings(): CompanySettings {
-  try {
-    const raw = localStorage.getItem(COMPANY_STORAGE_KEY);
-    if (!raw) return DEFAULT_COMPANY_SETTINGS;
-    const merged: CompanySettings = { ...DEFAULT_COMPANY_SETTINGS, ...JSON.parse(raw) };
-    if (merged.consultantName === 'I CAM SECUTRITY & SAFETY CONSULTANCY LLC :') {
-      merged.consultantName = 'I CAM SECURITY & SAFETY CONSULTANCY LLC :';
-    }
-    return merged;
-  } catch {
-    return DEFAULT_COMPANY_SETTINGS;
-  }
-}
-
 export default function App() {
   const { isEn, dir, toggleLang, tr } = useLanguage();
   const { user, logout, hasPermission, isAdmin, isLoading: isAuthLoading } = useAuth();
@@ -91,7 +75,7 @@ export default function App() {
   const [isProjectsLoading, setIsProjectsLoading] = useState(true);
   const [activeProjectId, setActiveProjectId] = useState<string>('');
   
-  const [company, setCompany] = useState<CompanySettings>(loadCompanySettings);
+  const [company, setCompany] = useState<CompanySettings>(DEFAULT_COMPANY_SETTINGS);
   const [cloudSync, setCloudSync] = useState<CloudSyncSettings>(loadCloudSyncSettings);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('preview');
   const [sidebarSearch, setSidebarSearch] = useState('');
@@ -100,15 +84,35 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const importJsonRef = useRef<HTMLInputElement>(null);
 
-  // جلب المشاريع من Supabase عند تسجيل الدخول
+  // جلب إعدادات الشركة والمشاريع من Supabase
   useEffect(() => {
     if (!user) {
       setIsProjectsLoading(false);
       return;
     }
 
-    const fetchProjects = async () => {
+    const fetchCloudData = async () => {
       setIsProjectsLoading(true);
+      
+      // 1. جلب إعدادات الشركة
+      try {
+        const { data: compData } = await supabase
+          .from('company_settings')
+          .select('data')
+          .eq('id', 'global')
+          .maybeSingle();
+
+        if (compData) {
+          setCompany(compData.data as CompanySettings);
+        } else if (isAdmin) {
+          // إذا لم توجد إعدادات، والأدمن هو من يدخل، ننشئ الإعدادات الافتراضية
+          await supabase.from('company_settings').upsert({ id: 'global', data: DEFAULT_COMPANY_SETTINGS });
+        }
+      } catch (err) {
+        console.error('Error fetching company settings:', err);
+      }
+
+      // 2. جلب المشاريع
       try {
         const { data, error } = await supabase
           .from('projects')
@@ -129,7 +133,7 @@ export default function App() {
         setActiveProjectId(loadedProjects[0].id);
       } catch (err) {
         console.error('Error fetching projects:', err);
-        showToast(tr('فشل الاتصال بقاعدة البيانات. يرجى التحقق من إعدادات Supabase.', 'Failed to connect to database.'));
+        showToast(tr('فشل الاتصال بقاعدة البيانات.', 'Failed to connect to database.'));
         const fallbackProject = createBlankProject('مشروع مؤقت (غير متصل)');
         setProjects([fallbackProject]);
         setActiveProjectId(fallbackProject.id);
@@ -138,20 +142,13 @@ export default function App() {
       }
     };
 
-    fetchProjects();
-  }, [user?.id]);
+    fetchCloudData();
+  }, [user?.id, isAdmin]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) || projects[0],
     [projects, activeProjectId]
   );
-
-  // حفظ إعدادات الشركة محلياً
-  useEffect(() => {
-    try {
-      localStorage.setItem(COMPANY_STORAGE_KEY, JSON.stringify(company));
-    } catch {}
-  }, [company]);
 
   const handleChangeCloudSync = (next: CloudSyncSettings) => {
     setCloudSync(next);
@@ -161,6 +158,29 @@ export default function App() {
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage((prev) => (prev === msg ? null : prev)), 3200);
+  };
+
+  // دالة حفظ إعدادات الشركة في السحابة
+  const handleCompanySettingsChange = async (newSettings: CompanySettings) => {
+    setCompany(newSettings); // تحديث فوري في الواجهة
+    
+    if (!isAdmin) {
+      showToast(tr('عذراً، فقط مدير النظام يمكنه تعديل إعدادات الشركة.', 'Only admins can modify company settings.'));
+      return;
+    }
+
+    try {
+      const { error } = await supabase.from('company_settings').upsert({
+        id: 'global',
+        data: newSettings,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) throw error;
+      showToast(tr('تم حفظ إعدادات الشركة في السحابة.', 'Company settings saved to cloud.'));
+    } catch (err) {
+      console.error(err);
+      showToast(tr('فشل حفظ إعدادات الشركة.', 'Failed to save company settings.'));
+    }
   };
 
   const saveProjectToCloud = async (project: ProjectData) => {
@@ -386,15 +406,12 @@ export default function App() {
   ];
 
   const navLinks = allNavLinks.filter((l) => (l.perm === '__admin__' ? isAdmin : hasPermission(l.perm)));
-
   const validTabIds = navLinks.map((l) => l.id);
   const safeTab: WorkspaceTab = validTabIds.includes(activeTab) ? activeTab : 'preview';
 
   // ==========================================
-  // ✨ هنا تم إصلاح منطق الترتيب (Render Logic) ✨
+  // منطق التحميل (Render Logic) 
   // ==========================================
-
-  // 1. التحقق من الجلسة أولاً
   if (isAuthLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -406,26 +423,23 @@ export default function App() {
     );
   }
 
-  // 2. إذا لم يكن هناك مستخدم، أظهر شاشة الدخول فوراً
   if (!user) return <LoginPage />;
 
-  // 3. بعد الدخول، تحقق من تحميل المشاريع
   if (isProjectsLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
         <div className="text-sm font-semibold text-slate-600 flex items-center gap-2">
           <div className="w-4 h-4 border-2 border-blue-700 border-t-transparent rounded-full animate-spin"></div>
-          {tr('جارٍ تحميل المشاريع...', 'Loading projects...')}
+          {tr('جارٍ تحميل البيانات من السحابة...', 'Loading cloud data...')}
         </div>
       </div>
     );
   }
 
-  if (!activeProject) return null; // حماية إضافية في حال لم يجد أي مشروع
+  if (!activeProject) return null;
 
   return (
     <div dir={dir} className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      {/* Strict 3-Zone Top Bar */}
       <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200 px-4 lg:px-6 h-14 flex items-center justify-between gap-6">
         <div className="flex items-center gap-3 shrink-0">
           <button type="button" onClick={() => setMobileSidebarOpen((v) => !v)} className="lg:hidden p-1.5 text-slate-600 hover:text-slate-900 cursor-pointer">
@@ -464,7 +478,6 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mobile Nav Strip */}
       <div className="no-print md:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-2 overflow-x-auto">
         {navLinks.map((link) => (
           <button key={link.id} type="button" onClick={() => setActiveTab(link.id)}
@@ -548,7 +561,9 @@ export default function App() {
             {safeTab === 'drawing' && <DrawingStudioPanel project={activeProject} onChange={updateActiveProject} />}
             {safeTab === 'settings' && isAdmin && (
               <CompanySettingsPanel
-                company={company} onChange={setCompany} projectsCount={projects.length}
+                company={company} 
+                onChange={handleCompanySettingsChange} 
+                projectsCount={projects.length}
                 cloudSync={cloudSync} onChangeCloudSync={handleChangeCloudSync}
                 onSyncNow={async () => {}} onExportZip={async () => {}} onRestoreZip={async () => {}}
               />
