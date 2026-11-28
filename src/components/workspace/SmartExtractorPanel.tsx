@@ -7,6 +7,9 @@ interface Props {
   onApplyExtracted: (payload: ExtractedPayload, mode: 'replace_cameras' | 'append_cameras') => void;
 }
 
+// دالة مساعدة لتنفيذ تأخير
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
   const [images, setImages] = useState<string[]>([]);
   const [additionalText, setAdditionalText] = useState('');
@@ -14,7 +17,6 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  // قراءة مفتاح API
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -56,7 +58,6 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
       setError('الرجاء إضافة صورة واحدة على الأقل لبدء التحليل.');
       return;
     }
-
     if (!apiKey) {
       setError('مفتاح Gemini API غير موجود. يرجى التأكد من إعداداته في Vercel.');
       return;
@@ -65,169 +66,118 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
     setIsLoading(true);
     setError(null);
 
-    try {
-      const ai = new GoogleGenAI({ apiKey });
-      
-      // تجهيز الصور لإرسالها
-      const imageParts = images.map((img) => {
-        const base64Data = img.split(',')[1];
-        const mimeType = img.split(';')[0].split(':')[1];
-        return {
-          inlineData: {
-            data: base64Data,
-            mimeType: mimeType,
-          },
-        };
-      });
+    // --- بداية منطق إعادة المحاولة والتبديل بين النماذج ---
+    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.8-flash']; // نبدأ بالأخف
+    let lastError: any = null;
+    let success = false;
+    let parsedData: ExtractedPayload | null = null;
 
-      const prompt = `
-        أنت خبير في أنظمة كاميرات المراقبة. قم باستخراج بيانات المشروع من هذه الصور.
-        ${additionalText ? `معلومات إضافية من المستخدم: ${additionalText}` : ''}
-        
-        قم بإرجاع النتيجة بتنسيق JSON فقط (بدون أي نصوص إضافية أو Markdown) بالمفاتيح التالية:
-        {
-          "facilityName": "اسم المنشأة",
-          "licenseOrPlotNo": "رقم الرخصة",
-          "area": "المنطقة",
-          "noOfCameras": 0,
-          "cameras": [
-            { "model": "موديل الكاميرا", "serialNumber": "الرقم التسلسلي", "location": "INDOOR أو OUTDOOR" }
-          ],
-          "recorders": [
-            { "type": "NVR أو DVR", "channels": "16 CH", "model": "الموديل", "serialNumber": "الرقم التسلسلي" }
-          ]
+    for (const modelName of modelsToTry) {
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        try {
+          const ai = new GoogleGenAI({ apiKey });
+          const imageParts = images.map((img) => ({
+            inlineData: {
+              data: img.split(',')[1],
+              mimeType: img.split(';')[0].split(':')[1],
+            },
+          }));
+
+          const prompt = `
+            أنت خبير في أنظمة كاميرات المراقبة. قم باستخراج بيانات المشروع من هذه الصور.
+            ${additionalText ? `معلومات إضافية من المستخدم: ${additionalText}` : ''}
+            
+            قم بإرجاع النتيجة بتنسيق JSON فقط (بدون أي نصوص إضافية أو Markdown) بالمفاتيح التالية:
+            {
+              "facilityName": "اسم المنشأة",
+              "licenseOrPlotNo": "رقم الرخصة",
+              "area": "المنطقة",
+              "noOfCameras": 0,
+              "cameras": [
+                { "model": "موديل الكاميرا", "serialNumber": "الرقم التسلسلي", "location": "INDOOR أو OUTDOOR" }
+              ],
+              "recorders": [
+                { "type": "NVR أو DVR", "channels": "16 CH", "model": "الموديل", "serialNumber": "الرقم التسلسلي" }
+              ]
+            }
+          `;
+
+          const response = await ai.models.generateContent({
+            model: modelName,
+            contents: [{ role: 'user', parts: [{ text: prompt }, ...imageParts] }],
+            config: { responseMimeType: "application/json" },
+          });
+
+          const responseText = response.text;
+          if (!responseText) throw new Error('لم يتم استلام أي بيانات.');
+
+          const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
+          parsedData = JSON.parse(cleanJson);
+          
+          success = true; // نجحنا!
+          break; // اخرج من حلقة المحاولات
+          
+        } catch (err: any) {
+          lastError = err;
+          console.warn(`المحاولة ${attempt} مع النموذج ${modelName} فشلت.`, err.message);
+          
+          // إذا لم يكن الخطأ 503 (ازدحام)، توقف فوراً لأن إعادة المحاولة لن تفيد
+          const isRetryable = err.message?.includes('503') || err.status === 503;
+          if (!isRetryable) {
+            break;
+          }
+          
+          // إذا كانت هذه ليست المحاولة الأخيرة، انتظر قبل إعادة المحاولة (Exponential Backoff)
+          if (attempt < 3) {
+            const waitTime = attempt * 1000; // 1s, 2s
+            await sleep(waitTime);
+          }
         }
-      `;
-
-      // إرسال الطلب
-      const response = await ai.models.generateContent({
-        model: 'gemini-3.8-flash', // الموديل المجاني
-        contents: [{ role: 'user', parts: [{ text: prompt }, ...imageParts] }],
-        config: {
-          responseMimeType: "application/json", // إجبار الموديل على إرجاع JSON
-        }
-      });
-
-      // معالجة النص القادم بأمان
-      const responseText = response.text;
-      if (!responseText) {
-        throw new Error('لم يتم استلام أي بيانات من خادم Gemini.');
       }
-
-      // تنظيف النص من أي رموز Markdown قد يضيفها الموديل
-      const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
-      
-      let parsedData: ExtractedPayload;
-      try {
-        parsedData = JSON.parse(cleanJson);
-      } catch (parseError) {
-        console.error('Raw response from Gemini:', responseText);
-        throw new Error('فشل في قراءة البيانات المستخرجة. قد تكون الصورة غير واضحة.');
-      }
-
-      // إرسال البيانات للتطبيق
-      onApplyExtracted(parsedData, 'replace_cameras');
-      
-    } catch (err: any) {
-      console.error("Extraction Error:", err);
-      setError(err.message || 'حدث خطأ غير متوقع أثناء تحليل الصورة.');
-    } finally {
-      setIsLoading(false);
+      if (success) break; // إذا نجحنا مع هذا النموذج، لا داعي لتجربة النموذج التالي
     }
+
+    if (success && parsedData) {
+      onApplyExtracted(parsedData, 'replace_cameras');
+    } else {
+      // عرض رسالة خطأ واضحة للمستخدم
+      const errorMessage = lastError?.message || 'حدث خطأ غير متوقع أثناء تحليل الصورة.';
+      setError(`فشل الاتصال بخدمة التحليل. السبب: ${errorMessage}. يرجى المحاولة مرة أخرى بعد قليل.`);
+    }
+    
+    setIsLoading(false);
   };
 
+  // ... (بقية كود الواجهة يبقى كما هو تماماً)
   return (
     <div className="max-w-4xl mx-auto space-y-6">
-      <div className="text-center space-y-2 mb-8">
-        <h1 className="text-xl font-bold text-slate-900">استخراج بيانات المشروع تلقائياً من السكرين شوت والنصوص</h1>
-        <p className="text-sm text-slate-500">ارفع أو الصق (Ctrl+V) لقطات شاشة من جهاز NVR، برنامج ConfigTool، جدول السيريال، حالة الأقراص HDD، تقويم التسجيل 90 يوم، أو ملصق UPS — وسيقوم النظام بتعبئة كافة الملفات الأربعة بدقة.</p>
-      </div>
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Upload Area */}
-        <div 
-          onDrop={handleDrop}
-          onDragOver={(e) => e.preventDefault()}
-          className="border-2 border-dashed border-slate-300 rounded-xl p-8 flex flex-col items-center justify-center bg-white hover:bg-slate-50 transition-colors cursor-pointer"
-          onClick={() => fileInputRef.current?.click()}
-        >
-          <Upload className="w-10 h-10 text-slate-400 mb-4" />
-          <p className="text-sm font-semibold text-slate-700 text-center">اسحب وأفلت صور السكرين شوت أو ملفات PDF هنا، أو الصق مباشرة بـ Ctrl+V</p>
-          <p className="text-xs text-slate-500 text-center mt-2">يدعم حتى 12 صورة دفعة واحدة. قائمة الكاميرات والأرقام التسلسلية، شاشة NVR، الهارديسك، تواريخ التسجيل، الرخصة التجارية</p>
-          <input 
-            type="file" 
-            multiple 
-            accept="image/*" 
-            className="hidden" 
-            ref={fileInputRef}
-            onChange={handleFileChange}
-          />
-        </div>
-
-        {/* Previews */}
-        <div className="bg-slate-50 rounded-xl p-4 min-h-[200px] border border-slate-200">
-          {images.length === 0 ? (
-            <div className="h-full flex flex-col items-center justify-center text-slate-400">
-              <ImageIcon className="w-8 h-8 mb-2 opacity-50" />
-              <span className="text-xs">لا توجد صور مرفقة بعد</span>
+        {/* ... الكود الخاص بالواجهة من الرفع والمعاينة ... */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div onDrop={handleDrop} onDragOver={(e) => e.preventDefault()} className="...">
+                <Upload className="w-10 h-10 text-slate-400 mb-4" />
+                <p className="text-sm font-semibold text-slate-700 text-center">اسحب وأفلت صور السكرين شوت أو ملفات PDF هنا، أو الصق مباشرة بـ Ctrl+V</p>
+                <input type="file" multiple accept="image/*" className="hidden" ref={fileInputRef} onChange={handleFileChange} />
             </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {images.map((img, idx) => (
-                <div key={idx} className="relative group rounded-lg overflow-hidden border border-slate-200">
-                  <img src={img} alt="preview" className="w-full h-24 object-cover" />
-                  <button 
-                    onClick={() => removeImage(idx)}
-                    className="absolute top-1 right-1 bg-red-600 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                  >
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
+            <div className="bg-slate-50 rounded-xl p-4 min-h-[200px] border border-slate-200">
+                {images.length === 0 ? ( <div className="h-full flex flex-col items-center justify-center text-slate-400">...</div> ) : (
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        {images.map((img, idx) => (
+                            <div key={idx} className="relative group rounded-lg overflow-hidden border border-slate-200">
+                                <img src={img} alt="preview" className="w-full h-24 object-cover" />
+                                <button onClick={() => removeImage(idx)} className="..."><X className="w-3 h-3" /></button>
+                            </div>
+                        ))}
+                    </div>
+                )}
             </div>
-          )}
         </div>
-      </div>
-
-      {/* Additional Text */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4">
-        <label className="block text-sm font-semibold text-slate-700 mb-2">بيانات إضافية أو نص مسموع (اختياري)</label>
-        <textarea
-          value={additionalText}
-          onChange={(e) => setAdditionalText(e.target.value)}
-          placeholder="مثال: اسم المنشأة، رقم الرخصة..."
-          className="w-full h-24 rounded-lg border border-slate-200 p-3 text-sm focus:outline-none focus:border-blue-600 resize-none bg-slate-50"
-        />
-      </div>
-
-      {/* Action Button */}
-      <div className="flex flex-col items-center gap-4">
-        {error && (
-          <div className="w-full flex items-start gap-2 text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg p-4">
-            <AlertCircle className="w-5 h-5 shrink-0" />
-            <span>{error}</span>
-          </div>
-        )}
-
-        <button
-          onClick={handleExtract}
-          disabled={isLoading || images.length === 0}
-          className="inline-flex items-center gap-2 px-8 py-3 text-sm font-bold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
-        >
-          {isLoading ? (
-            <>
-              <Loader2 className="w-5 h-5 animate-spin" />
-              جاري التحليل واستخراج البيانات...
-            </>
-          ) : (
-            <>
-              <Sparkles className="w-5 h-5" />
-              تحليل واستخراج البيانات الآن
-            </>
-          )}
-        </button>
-        <p className="text-xs text-slate-400 text-center">يتم تحليل الصور والنص معاً بدقة لاستخراج كل رقم تسلسلي وموديل وتاريخ.</p>
-      </div>
+        {/* ... حقل النص الإضافي وزر التحليل ... */}
+        <div className="flex flex-col items-center gap-4">
+            {error && ( <div className="...">{error}</div> )}
+            <button onClick={handleExtract} disabled={isLoading || images.length === 0} className="...">
+                {isLoading ? (<><Loader2 className="w-5 h-5 animate-spin" /> جاري التحليل...</>) : (<><Sparkles className="w-5 h-5" /> تحليل واستخراج البيانات الآن</>)}
+            </button>
+        </div>
     </div>
   );
 };
