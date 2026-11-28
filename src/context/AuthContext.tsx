@@ -4,7 +4,7 @@ import { supabase } from '../lib/supabase';
 
 interface AuthContextValue {
   user: AppUser | null;
-  users: AppUser[]; // للاستخدام في لوحة الإدارة
+  users: AppUser[];
   isLoading: boolean;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
@@ -23,47 +23,83 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // جلب الجلسة الحالية عند التحميل
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) fetchUserRole(session.user);
-      else setIsLoading(false);
+    let isMounted = true;
+
+    // مؤقت أمان: إذا لم يستجب Supabase خلال 5 ثوانٍ، أوقف التحميل لئلا تعلق الشاشة
+    const timeoutId = setTimeout(() => {
+      if (isMounted && isLoading) {
+        console.warn("Supabase connection timed out. Forcing loading to stop.");
+        setIsLoading(false);
+      }
+    }, 5000);
+
+    supabase.auth.getSession().then(({ data: { session }, error }) => {
+      if (error) {
+        console.error("Session error:", error);
+        if (isMounted) setIsLoading(false);
+        return;
+      }
+      if (session) {
+        fetchUserRole(session.user);
+      } else {
+        if (isMounted) setIsLoading(false);
+      }
+    }).catch((err) => {
+      console.error("Failed to get session:", err);
+      if (isMounted) setIsLoading(false);
+    }).finally(() => {
+      clearTimeout(timeoutId);
     });
 
-    // الاستماع لتغيرات تسجيل الدخول
-    const { data: authListener } = supabase.auth.onAuthStateChange((_event, session) => {
-      if (session) fetchUserRole(session.user);
-      else {
-        setUser(null);
-        setIsLoading(false);
+    const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      if (session) {
+        fetchUserRole(session.user);
+      } else {
+        if (isMounted) {
+          setUser(null);
+          setIsLoading(false);
+        }
       }
     });
 
-    return () => authListener.subscription.unsubscribe();
+    return () => {
+      isMounted = false;
+      clearTimeout(timeoutId);
+      authListener.subscription.unsubscribe();
+    };
   }, []);
 
   const fetchUserRole = async (supabaseUser: any) => {
-    const { data } = await supabase
-      .from('user_roles')
-      .select('role')
-      .eq('id', supabaseUser.id)
-      .single();
+    try {
+      const { data, error } = await supabase
+        .from('user_roles')
+        .select('role')
+        .eq('id', supabaseUser.id)
+        .maybeSingle();
 
-    setUser({
-      id: supabaseUser.id,
-      email: supabaseUser.email!,
-      name: supabaseUser.user_metadata?.name || supabaseUser.email!.split('@')[0],
-      role: (data?.role as UserRole) || 'viewer',
-      passwordHash: '', // لم يعد مستخدماً
-      createdAt: supabaseUser.created_at,
-    });
-    setIsLoading(false);
-    
-    if (data?.role === 'admin') fetchAllUsers();
-  };
+      if (error) throw error;
 
-  const fetchAllUsers = async () => {
-    // في بيئة حقيقية، تحتاج إلى استدعاء دالة خلفية لجلب كل المستخدمين مع أدوارهم،
-    // لكننا سنبقيها فارغة مؤقتاً لتجنب التعقيد.
+      setUser({
+        id: supabaseUser.id,
+        email: supabaseUser.email!,
+        name: supabaseUser.user_metadata?.name || supabaseUser.email!.split('@')[0],
+        role: (data?.role as UserRole) || 'viewer',
+        passwordHash: '',
+        createdAt: supabaseUser.created_at,
+      });
+    } catch (err) {
+      console.error("Error fetching user role:", err);
+      setUser({
+        id: supabaseUser.id,
+        email: supabaseUser.email!,
+        name: supabaseUser.email!.split('@')[0],
+        role: 'viewer',
+        passwordHash: '',
+        createdAt: supabaseUser.created_at,
+      });
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const login: AuthContextValue['login'] = async (email, password) => {
@@ -87,13 +123,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const changeRole = async () => {};
 
   return (
-    <AuthContext.Provider
-      value={{
-        user, users, isLoading,
-        login, logout, hasPermission, isAdmin: user?.role === 'admin',
-        addUser, removeUser, changeRole,
-      }}
-    >
+    <AuthContext.Provider value={{ user, users, isLoading, login, logout, hasPermission, isAdmin: user?.role === 'admin', addUser, removeUser, changeRole }}>
       {children}
     </AuthContext.Provider>
   );
