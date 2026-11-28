@@ -5,8 +5,8 @@ export interface CameraStats {
   total: number;
   indoor: number;
   outdoor: number;
-  resolutionSummarySlash: string; // e.g. "4MP / 2MP"
-  resolutionBreakdownLine: string; // e.g. "25 CAMERA 4 MP - 20 CAMERA 2 MP"
+  resolutionSummarySlash: string; 
+  resolutionBreakdownLine: string; 
   duplicateSerials: Set<string>;
 }
 
@@ -20,10 +20,12 @@ export function computeCameraStats(cameras: CameraItem[]): CameraStats {
     if (cam.location === 'OUTDOOR') outdoor++;
     else indoor++;
 
+    // حماية ضد القيم الفارغة
     const resKey = (cam.resolution || '4MP').trim().toUpperCase().replace(/\s+/g, '');
     resCounts.set(resKey, (resCounts.get(resKey) || 0) + 1);
 
-    const sn = cam.serialNumber.trim().toUpperCase();
+    // حماية ضد الرقم التسلسلي الفارغ (هنا كان سبب المشكلة)
+    const sn = (cam.serialNumber || '').trim().toUpperCase();
     if (sn) {
       serialSeen.set(sn, (serialSeen.get(sn) || 0) + 1);
     }
@@ -34,7 +36,6 @@ export function computeCameraStats(cameras: CameraItem[]): CameraStats {
     if (count > 1) duplicateSerials.add(sn);
   });
 
-  // Sort resolutions highest MP first (e.g., 8MP, 5MP, 4MP, 2MP)
   const sortedRes = Array.from(resCounts.entries()).sort((a, b) => {
     const numA = parseFloat(a[0]) || 0;
     const numB = parseFloat(b[0]) || 0;
@@ -66,7 +67,6 @@ export function computeCameraStats(cameras: CameraItem[]): CameraStats {
 
 export function formatRecorderSummaryLines(recorders: RecorderItem[]): string[] {
   if (!recorders || recorders.length === 0) return ['-'];
-  // Group identical type + channels, e.g. NVR 1X16 CH
   const groups = new Map<string, number>();
   for (const r of recorders) {
     const type = (r.type || 'NVR').toUpperCase();
@@ -89,14 +89,15 @@ export function formatHddSummaryLines(hdds: HddItem[]): {
   if (!hdds || hdds.length === 0) return { lines: ['-'], totalTb: 0 };
   let totalTb = 0;
   const lines = hdds.map((h) => {
-    const sub = h.quantity * h.capacityTb;
+    const sub = (h.quantity || 0) * (h.capacityTb || 0);
     totalTb += sub;
-    return `${h.quantity}X${h.capacityTb}TB = ${sub} TB`;
+    return `${h.quantity || 0}X${h.capacityTb || 0}TB = ${sub} TB`;
   });
   return { lines, totalTb };
 }
 
 export function parseDDMMYYYY(str: string): Date | null {
+  if (!str) return null;
   const m = str.trim().match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{2,4})$/);
   if (!m) return null;
   const day = parseInt(m[1], 10);
@@ -109,8 +110,8 @@ export function parseDDMMYYYY(str: string): Date | null {
 }
 
 export function computeRecordingDays(fromStr: string, toStr: string): number | null {
-  const from = parseDDMMYYYY(fromStr);
-  const to = parseDDMMYYYY(toStr);
+  const from = parseDDMMYYYY(fromStr || '');
+  const to = parseDDMMYYYY(toStr || '');
   if (!from || !to) return null;
   const diffMs = to.getTime() - from.getTime();
   return Math.round(diffMs / (1000 * 60 * 60 * 24));
@@ -127,17 +128,14 @@ export function parseBulkCameraText(rawText: string): CameraItem[] {
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    // Split by tab, comma, semicolon, or 2+ spaces
     const tokens = line
       .split(/\t|,|;|\s{2,}/)
       .map((t) => t.trim())
       .filter(Boolean);
 
-    // Also handle single-space separated: "1 QC-IPC-HDW1230T1 BC0716FPAG82DBA"
     const parts = tokens.length >= 2 ? tokens : line.split(/\s+/).filter(Boolean);
     if (parts.length === 0) continue;
 
-    // Skip pure header rows
     if (/^(no\.?|#|model|serial|s\/n|sn)/i.test(parts[0]) && parts.length <= 4 && /serial|model/i.test(line)) {
       continue;
     }
@@ -152,7 +150,7 @@ export function parseBulkCameraText(rawText: string): CameraItem[] {
 
     if (!model && !serialNumber) continue;
 
-    const inferred = inferCameraSpecsFromModel(model);
+    const inferred = inferCameraSpecsFromModel(model || '');
     let location = inferred.location;
     let resolution = inferred.resolution;
 
@@ -165,10 +163,10 @@ export function parseBulkCameraText(rawText: string): CameraItem[] {
 
     items.push({
       id: `cam-bulk-${now}-${i}`,
-      model: model.toUpperCase(),
-      serialNumber: serialNumber.toUpperCase(),
+      model: (model || '').toUpperCase(),
+      serialNumber: (serialNumber || '').toUpperCase(),
       location,
-      resolution,
+      resolution: resolution || '4MP',
       cameraForm: inferred.cameraForm,
     });
   }
@@ -177,7 +175,7 @@ export function parseBulkCameraText(rawText: string): CameraItem[] {
 }
 
 export function getDisplayResolution(project: ProjectData, stats: CameraStats): string {
-  if (project.cameraResolutionOverride.trim()) {
+  if ((project.cameraResolutionOverride || '').trim()) {
     return project.cameraResolutionOverride.trim();
   }
   return stats.resolutionSummarySlash;
@@ -191,18 +189,15 @@ export function sanitizeFilename(name: string): string {
     .toUpperCase();
 }
 
-/**
- * Estimates required HDD storage in TB for 90 days based on camera resolutions, FPS, and recording mode (H.265).
- */
 export function estimate90DayStorageTb(project: ProjectData): number {
-  if (project.cameras.length === 0) return 0;
-  const fps = Math.max(5, Math.min(30, parseFloat(project.fps) || 10));
+  if (!project.cameras || project.cameras.length === 0) return 0;
+  const fps = Math.max(5, Math.min(30, parseFloat(project.fps || '10') || 10));
   const fpsFactor = fps / 10;
-  const motionFactor = project.recordingType?.toUpperCase() === 'MOTION' ? 0.65 : 1.0;
+  const motionFactor = (project.recordingType || '').toUpperCase() === 'MOTION' ? 0.65 : 1.0;
 
   let totalGbPerDay = 0;
   for (const cam of project.cameras) {
-    const mp = parseFloat(cam.resolution) || 4;
+    const mp = parseFloat(cam.resolution || '4') || 4;
     let baseGbPerDay = 13.5;
     if (mp <= 2) baseGbPerDay = 8.5;
     else if (mp <= 4) baseGbPerDay = 13.5;
@@ -230,16 +225,16 @@ export interface CivilDefenseCompliance {
 }
 
 export function evaluateCivilDefenseCompliance(project: ProjectData): CivilDefenseCompliance {
-  const stats = computeCameraStats(project.cameras);
-  const hddSummary = formatHddSummaryLines(project.hdds);
+  const stats = computeCameraStats(project.cameras || []);
+  const hddSummary = formatHddSummaryLines(project.hdds || []);
   const required90Tb = estimate90DayStorageTb(project);
   const installedTb = hddSummary.totalTb;
 
-  const completeCamerasCount = project.cameras.filter(
-    (c) => c.model.trim().length > 0 && c.serialNumber.trim().length > 0
+  const completeCamerasCount = (project.cameras || []).filter(
+    (c) => (c.model || '').trim().length > 0 && (c.serialNumber || '').trim().length > 0
   ).length;
 
-  const totalCameras = project.cameras.length;
+  const totalCameras = project.cameras?.length || 0;
   const duplicateSerialCount = stats.duplicateSerials.size;
   const camerasComplete =
     totalCameras > 0 && completeCamerasCount === totalCameras && duplicateSerialCount === 0;
@@ -312,22 +307,20 @@ function parseChannelCount(channelsStr: string): number {
   return m ? parseInt(m[1], 10) : 0;
 }
 
-/**
- * Runs a complete technical compliance audit against Umm Al Quwain Civil Defense & I CAM CCTV requirements.
- */
 export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit {
-  const stats = computeCameraStats(project.cameras);
-  const hddSummary = formatHddSummaryLines(project.hdds);
+  const stats = computeCameraStats(project.cameras || []);
+  const hddSummary = formatHddSummaryLines(project.hdds || []);
   const required90Tb = estimate90DayStorageTb(project);
   const installedTb = hddSummary.totalTb;
-  const recordedDays = computeRecordingDays(project.recordingDateFrom, project.recordingDateTo);
+  const recordedDays = computeRecordingDays(project.recordingDateFrom || '', project.recordingDateTo || '');
 
   const checks: ComplianceCheckItem[] = [];
 
   // 1. Cameras completeness & duplicate serial check
-  const incompleteCameras = project.cameras.filter(
-    (c) => !c.model.trim() || !c.serialNumber.trim()
+  const incompleteCameras = (project.cameras || []).filter(
+    (c) => !(c.model || '').trim() || !(c.serialNumber || '').trim()
   ).length;
+
   if (stats.total === 0) {
     checks.push({
       id: 'cameras-list',
@@ -361,8 +354,8 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
   }
 
   // 2. Camera minimum resolution & FPS check
-  const lowResCameras = project.cameras.filter((c) => (parseFloat(c.resolution) || 0) < 2).length;
-  const fpsVal = parseFloat(project.fps) || 0;
+  const lowResCameras = (project.cameras || []).filter((c) => (parseFloat(c.resolution || '0') || 0) < 2).length;
+  const fpsVal = parseFloat(project.fps || '0') || 0;
   if (lowResCameras > 0) {
     checks.push({
       id: 'camera-quality',
@@ -393,15 +386,15 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
   }
 
   // 3. Recorder channel capacity & serial completeness
-  const totalRecorderChannels = project.recorders.reduce(
-    (sum, r) => sum + parseChannelCount(r.channels),
+  const totalRecorderChannels = (project.recorders || []).reduce(
+    (sum, r) => sum + parseChannelCount(r.channels || ''),
     0
   );
-  const incompleteRecorders = project.recorders.filter(
-    (r) => !r.model.trim() || !r.serialNumber.trim()
+  const incompleteRecorders = (project.recorders || []).filter(
+    (r) => !(r.model || '').trim() || !(r.serialNumber || '').trim()
   ).length;
 
-  if (project.recorders.length === 0) {
+  if (!project.recorders || project.recorders.length === 0) {
     checks.push({
       id: 'recorder-capacity',
       category: 'أجهزة التسجيل',
@@ -520,7 +513,10 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
   }
 
   // 6. UPS Backup Power Requirement
-  if (!project.ups || project.ups.quantity < 1) {
+  const hasUps = project.ups && project.ups.length > 0 && project.ups.some(u => u.quantity > 0);
+  const incompleteUps = project.ups && project.ups.some(u => !(u.model || '').trim() || !(u.serialNumber || '').trim());
+
+  if (!hasUps) {
     checks.push({
       id: 'ups-backup',
       category: 'UPS والطاقة',
@@ -529,7 +525,7 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
       detail: 'لم يتم توفير وحدة UPS للنظام (العدد = 0).',
       requirement: 'إلزامي توفر بطارية احتياطية UPS لضمان استمرار عمل الكاميرات وجهاز التسجيل عند انقطاع الكهرباء.',
     });
-  } else if (!project.ups.model.trim() || !project.ups.serialNumber.trim()) {
+  } else if (incompleteUps) {
     checks.push({
       id: 'ups-backup',
       category: 'UPS والطاقة',
@@ -539,12 +535,13 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
       requirement: 'توثيق موديل UPS والرقم التسلسلي في الصفحة الثانية من القائمة التقنية.',
     });
   } else {
+    const totalUps = project.ups.reduce((sum, u) => sum + (u.quantity || 0), 0);
     checks.push({
       id: 'ups-backup',
       category: 'UPS والطاقة',
       title: 'البطارية الاحتياطية (UPS)',
       status: 'pass',
-      detail: `متوفر ${project.ups.quantity} وحدة UPS (${project.ups.model} · S/N: ${project.ups.serialNumber}).`,
+      detail: `متوفر ${totalUps} وحدة UPS.`,
       requirement: 'توفر UPS مع موديل ورقم تسلسلي موثق.',
     });
   }
@@ -553,9 +550,9 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
   const infraIssues: string[] = [];
   if (project.properCabling !== 'YES') infraIssues.push('حالة التوصيلات غير مطابقة (NO)');
   if (project.recorderSafeAndClean !== 'YES') infraIssues.push('حالة أجهزة التسجيل غير آمنة/نظيفة (NO)');
-  if (!project.cableType.trim()) infraIssues.push('نوع التمديد غير محدد');
-  if (!project.rack.trim()) infraIssues.push('حجم الخزانة الشبكية (Rack) غير محدد');
-  if (!project.noOfDisplay.trim()) infraIssues.push('شاشة العرض غير محددة');
+  if (!(project.cableType || '').trim()) infraIssues.push('نوع التمديد غير محدد');
+  if (!(project.rack || '').trim()) infraIssues.push('حجم الخزانة الشبكية (Rack) غير محدد');
+  if (!(project.noOfDisplay || '').trim()) infraIssues.push('شاشة العرض غير محددة');
 
   if (infraIssues.length > 0) {
     checks.push({
@@ -578,8 +575,8 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
   }
 
   // 8. Outdoor & Entrance / Lift Coverage Check
-  const entrances = parseInt(project.noOfEntrance, 10) || 0;
-  const lifts = parseInt(project.noOfLifts, 10) || 0;
+  const entrances = parseInt(project.noOfEntrance || '0', 10) || 0;
+  const lifts = parseInt(project.noOfLifts || '0', 10) || 0;
   const coverageWarnings: string[] = [];
   if (entrances > 0 && stats.outdoor === 0) {
     coverageWarnings.push(`المبنى يحتوي على ${entrances} مدخل ولا توجد كاميرات خارجية (Outdoor) مسجلة`);
@@ -608,11 +605,11 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
   }
 
   // 9. Floor Plan Drawing Parity vs Camera List
-  const placedDrawingCameras = project.floorPlans.reduce(
+  const placedDrawingCameras = (project.floorPlans || []).reduce(
     (sum, sheet) => sum + sheet.cameras.filter((c) => c.type !== 'SYSTEM').length,
     0
   );
-  if (project.floorPlans.length === 0 || placedDrawingCameras === 0) {
+  if (!project.floorPlans || project.floorPlans.length === 0 || placedDrawingCameras === 0) {
     checks.push({
       id: 'drawing-parity',
       category: 'المخططات',
@@ -643,11 +640,11 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
 
   // 10. Mandatory Report Identifiers & Login Data
   const missingMeta: string[] = [];
-  if (!project.facilityName.trim()) missingMeta.push('اسم المنشأة');
-  if (!project.licenseOrPlotNo.trim()) missingMeta.push('رقم الرخصة / مخطط الأرض');
-  if (!project.area.trim()) missingMeta.push('المنطقة');
-  if (!project.stickerNumber.trim()) missingMeta.push('رقم الملصق / اللوحة (Sticker)');
-  if (!project.loginId.trim() || !project.loginPass.trim()) missingMeta.push('بيانات الدخول (ID / PASS)');
+  if (!(project.facilityName || '').trim()) missingMeta.push('اسم المنشأة');
+  if (!(project.licenseOrPlotNo || '').trim()) missingMeta.push('رقم الرخصة / مخطط الأرض');
+  if (!(project.area || '').trim()) missingMeta.push('المنطقة');
+  if (!(project.stickerNumber || '').trim()) missingMeta.push('رقم الملصق / اللوحة (Sticker)');
+  if (!(project.loginId || '').trim() || !(project.loginPass || '').trim()) missingMeta.push('بيانات الدخول (ID / PASS)');
 
   if (missingMeta.length > 0) {
     checks.push({
@@ -688,5 +685,3 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
     gaps,
   };
 }
-
-
