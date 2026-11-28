@@ -1,12 +1,12 @@
 import React, { useState } from 'react';
-import { Lock, Mail, AlertCircle, Loader2 } from 'lucide-react';
+import { Lock, Mail, AlertCircle, Loader2, Globe } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { YamanCamLogo } from '../components/YamanCamLogo';
 import { useLanguage } from '../i18n/LanguageContext';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
-  const { tr, dir } = useLanguage();
+  const { tr, dir, lang, setLang } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -18,14 +18,34 @@ export const LoginPage: React.FC = () => {
     setIsSubmitting(true);
     try {
       const result = await login(email, password);
-      if (!result.ok) setError(result.error || 'فشل تسجيل الدخول.');
+      if (!result.ok) {
+        // ترجمة رسائل الخطأ الشائعة من Supabase
+        if (result.error?.includes('Invalid login credentials')) {
+          setError(tr('البريد الإلكتروني أو كلمة المرور غير صحيحة.', 'Invalid email or password.'));
+        } else {
+          setError(result.error || tr('فشل تسجيل الدخول.', 'Login failed.'));
+        }
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div dir={dir} className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-slate-100 flex items-center justify-center p-4">
+    <div dir={dir} className="min-h-screen bg-gradient-to-br from-slate-50 via-blue-50 to-slate-100 flex items-center justify-center p-4 relative">
+      
+      {/* زر تبديل اللغة */}
+      <div className="absolute top-6 right-6 rtl:left-6 rtl:right-auto">
+        <button
+          type="button"
+          onClick={() => setLang(lang === 'ar' ? 'en' : 'ar')}
+          className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-md shadow-sm hover:bg-slate-50 transition-colors"
+        >
+          <Globe className="w-4 h-4 text-slate-500" />
+          <span>{lang === 'ar' ? 'English' : 'عربي'}</span>
+        </button>
+      </div>
+
       <div className="w-full max-w-md">
         <form
           onSubmit={onSubmit}
@@ -34,7 +54,7 @@ export const LoginPage: React.FC = () => {
           <div className="flex flex-col items-center gap-3">
             <YamanCamLogo heightClass="h-14" />
             <div className="text-center">
-              <h1 className="text-lg font-extrabold text-slate-900">
+              <h1 className="text-xl font-extrabold text-slate-900">
                 {tr('تسجيل الدخول', 'Sign In')}
               </h1>
               <p className="text-xs text-slate-500 mt-1">
@@ -51,7 +71,7 @@ export const LoginPage: React.FC = () => {
           )}
 
           <label className="block">
-            <span className="text-xs font-bold text-slate-700">{tr('البريد الإلكتروني', 'Email')}</span>
+            <span className="text-xs font-bold text-slate-700">{tr('البريد الإلكتروني', 'Email Address')}</span>
             <div className="relative mt-1">
               <Mail className={`w-4 h-4 text-slate-400 absolute ${dir === 'rtl' ? 'right-3' : 'left-3'} top-1/2 -translate-y-1/2 pointer-events-none`} />
               <input
@@ -84,18 +104,8 @@ export const LoginPage: React.FC = () => {
             {isSubmitting ? tr('جارٍ التحقق...', 'Verifying...') : tr('دخول', 'Sign In')}
           </button>
 
-          <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-400 text-center leading-relaxed">
-            <p className="font-semibold text-slate-500 mb-1">
-              {tr('حسابات تجريبية للبدء:', 'Demo accounts:')}
-            </p>
-            <p dir="ltr" className="font-mono">admin@yamancam.local / Admin@2026</p>
-            <p dir="ltr" className="font-mono">inspector@yamancam.local / Inspect@2026</p>
-            <p className="mt-2 text-[10px] text-amber-700">
-              {tr(
-                'غيّر هذه الحسابات قبل الاستخدام الفعلي.',
-                'Change these credentials before production use.'
-              )}
-            </p>
+          <div className="pt-2 text-center text-[10px] text-slate-400">
+            {tr('للدخول، يرجى استخدام الحساب الذي تم إنشاؤه في لوحة تحكم Supabase.', 'Use the account created in your Supabase dashboard to sign in.')}
           </div>
         </form>
       </div>
