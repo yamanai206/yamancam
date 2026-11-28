@@ -1,9 +1,6 @@
 // api/extract.ts
 import { GoogleGenAI } from '@google/genai';
 
-// ملاحظة: تمت إزالة إعدادات Edge Runtime. 
-// Vercel سيستخدم بيئة Node.js الافتراضية التي تدعم process.env بشكل كامل.
-
 export default async function handler(req: any, res: any) {
   // 1. التأكد من أن الطلب هو POST
   if (req.method !== 'POST') {
@@ -11,7 +8,7 @@ export default async function handler(req: any, res: any) {
   }
 
   try {
-    // 2. استخراج البيانات من جسم الطلب (req.body يعمل مباشرة في Node.js)
+    // 2. استخراج البيانات من جسم الطلب
     const { images, additionalText } = req.body;
 
     if (!images || images.length === 0) {
@@ -36,7 +33,7 @@ export default async function handler(req: any, res: any) {
       },
     }));
 
-    // 5. تجهيز الأمر (Prompt)
+    // 5. تجهيز الأمر (Prompt) مع إضافة الـ UPS
     const prompt = `
       أنت خبير في أنظمة كاميرات المراقبة. قم باستخراج بيانات المشروع من هذه الصور.
       ${additionalText ? `معلومات إضافية من المستخدم: ${additionalText}` : ''}
@@ -52,7 +49,12 @@ export default async function handler(req: any, res: any) {
         ],
         "recorders": [
           { "type": "NVR أو DVR", "channels": "16 CH", "model": "الموديل", "serialNumber": "الرقم التسلسلي" }
-        ]
+        ],
+        "ups": {
+          "quantity": 1,
+          "model": "موديل الـ UPS",
+          "serialNumber": "الرقم التسلسلي للـ UPS"
+        }
       }
     `;
 
