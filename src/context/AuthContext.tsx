@@ -25,40 +25,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     let isMounted = true;
 
-    // مؤقت أمان: إذا لم يستجب Supabase خلال 5 ثوانٍ، أوقف التحميل لئلا تعلق الشاشة
     const timeoutId = setTimeout(() => {
-      if (isMounted && isLoading) {
-        console.warn("Supabase connection timed out. Forcing loading to stop.");
-        setIsLoading(false);
-      }
+      if (isMounted && isLoading) setIsLoading(false);
     }, 5000);
 
-    supabase.auth.getSession().then(({ data: { session }, error }) => {
-      if (error) {
-        console.error("Session error:", error);
-        if (isMounted) setIsLoading(false);
-        return;
-      }
-      if (session) {
-        fetchUserRole(session.user);
-      } else {
-        if (isMounted) setIsLoading(false);
-      }
-    }).catch((err) => {
-      console.error("Failed to get session:", err);
-      if (isMounted) setIsLoading(false);
-    }).finally(() => {
-      clearTimeout(timeoutId);
-    });
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) fetchUserRole(session.user);
+      else if (isMounted) setIsLoading(false);
+    }).finally(() => clearTimeout(timeoutId));
 
     const { data: authListener } = supabase.auth.onAuthStateChange(async (_event, session) => {
-      if (session) {
-        fetchUserRole(session.user);
-      } else {
-        if (isMounted) {
-          setUser(null);
-          setIsLoading(false);
-        }
+      if (session) fetchUserRole(session.user);
+      else if (isMounted) {
+        setUser(null);
+        setIsLoading(false);
       }
     });
 
@@ -79,16 +59,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       if (error) throw error;
 
-      setUser({
+      const newUser = {
         id: supabaseUser.id,
         email: supabaseUser.email!,
         name: supabaseUser.user_metadata?.name || supabaseUser.email!.split('@')[0],
         role: (data?.role as UserRole) || 'viewer',
         passwordHash: '',
         createdAt: supabaseUser.created_at,
-      });
+      };
+
+      setUser(newUser);
+      
+      // إذا كان أدمن، اجلب قائمة المستخدمين
+      if (newUser.role === 'admin') {
+        fetchAllUsers();
+      }
     } catch (err) {
-      console.error("Error fetching user role:", err);
+      console.error(err);
       setUser({
         id: supabaseUser.id,
         email: supabaseUser.email!,
@@ -99,6 +86,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const fetchAllUsers = async () => {
+    try {
+      const res = await fetch('/api/users');
+      if (res.ok) {
+        const data = await res.json();
+        setUsers(data);
+      }
+    } catch (err) {
+      console.error('Failed to fetch users', err);
     }
   };
 
@@ -118,9 +117,48 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return perms.includes('*') || perms.includes(perm);
   };
 
-  const addUser = async () => ({ ok: false, error: 'يتطلب إعداد دالة خلفية' });
-  const removeUser = async () => {};
-  const changeRole = async () => {};
+  const addUser: AuthContextValue['addUser'] = async (data) => {
+    try {
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const result = await res.json();
+      if (!res.ok) return { ok: false, error: result.error };
+      
+      await fetchAllUsers(); // تحديث القائمة
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, error: err.message };
+    }
+  };
+
+  const removeUser = async (id: string) => {
+    try {
+      await fetch('/api/users', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id }),
+      });
+      await fetchAllUsers();
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
+  const changeRole = async (id: string, role: UserRole) => {
+    try {
+      await fetch('/api/users', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, role }),
+      });
+      await fetchAllUsers();
+    } catch (err) {
+      console.error(err);
+    }
+  };
 
   return (
     <AuthContext.Provider value={{ user, users, isLoading, login, logout, hasPermission, isAdmin: user?.role === 'admin', addUser, removeUser, changeRole }}>
