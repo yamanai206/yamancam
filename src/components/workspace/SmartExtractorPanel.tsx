@@ -10,14 +10,11 @@ import {
   RotateCcw,
   Plus
 } from 'lucide-react';
-import { GoogleGenAI } from '@google/genai';
 import { ExtractedPayload } from '../../types/project';
 
 interface Props {
   onApplyExtracted: (payload: ExtractedPayload, mode: 'replace_cameras' | 'append_cameras') => void;
 }
-
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
   const [images, setImages] = useState<string[]>([]);
@@ -27,7 +24,6 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
   const [extractedData, setExtractedData] = useState<ExtractedPayload | null>(null);
   
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
@@ -69,82 +65,40 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
       setError('الرجاء إضافة صورة واحدة على الأقل لبدء التحليل.');
       return;
     }
-    if (!apiKey) {
-      setError('مفتاح Gemini API غير موجود. يرجى التأكد من إعداداته في Vercel.');
-      return;
-    }
 
     setIsLoading(true);
     setError(null);
     setExtractedData(null);
 
-    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
-    let lastError: any = null;
-    let success = false;
-    let parsedData: ExtractedPayload | null = null;
+    try {
+      // الاتصال بالدالة الخلفية الآمنة في Vercel
+      const response = await fetch('/api/extract', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ images, additionalText }),
+      });
 
-    for (const modelName of modelsToTry) {
-      for (let attempt = 1; attempt <= 3; attempt++) {
-        try {
-          const ai = new GoogleGenAI({ apiKey });
-          const imageParts = images.map((img) => ({
-            inlineData: {
-              data: img.split(',')[1],
-              mimeType: img.split(';')[0].split(':')[1],
-            },
-          }));
-
-          const prompt = `
-            أنت خبير في أنظمة كاميرات المراقبة. قم باستخراج بيانات المشروع من هذه الصور.
-            ${additionalText ? `معلومات إضافية من المستخدم: ${additionalText}` : ''}
-            
-            قم بإرجاع النتيجة بتنسيق JSON فقط (بدون أي نصوص إضافية أو Markdown) بالمفاتيح التالية:
-            {
-              "facilityName": "اسم المنشأة",
-              "licenseOrPlotNo": "رقم الرخصة",
-              "area": "المنطقة",
-              "noOfCameras": 0,
-              "cameras": [
-                { "model": "موديل الكاميرا", "serialNumber": "الرقم التسلسلي", "location": "INDOOR أو OUTDOOR" }
-              ],
-              "recorders": [
-                { "type": "NVR أو DVR", "channels": "16 CH", "model": "الموديل", "serialNumber": "الرقم التسلسلي" }
-              ]
-            }
-          `;
-
-          const response = await ai.models.generateContent({
-            model: modelName,
-            contents: [{ role: 'user', parts: [{ text: prompt }, ...imageParts] }],
-            config: { responseMimeType: "application/json" },
-          });
-
-          const responseText = response.text;
-          if (!responseText) throw new Error('لم يتم استلام أي بيانات.');
-
-          const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
-          parsedData = JSON.parse(cleanJson);
-          
-          success = true;
-          break;
-        } catch (err: any) {
-          lastError = err;
-          const isRetryable = err.message?.includes('503') || err.status === 503;
-          if (!isRetryable) break;
-          if (attempt < 3) await sleep(attempt * 1000);
-        }
+      // التحقق من حالة الاستجابة قبل قراءة البيانات
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        throw new Error(errorData.error || `فشل الاتصال بالخادم (رمز ${response.status})`);
       }
-      if (success) break;
-    }
 
-    if (success && parsedData) {
+      // قراءة النص بأمان لمنع خطأ JSON
+      const text = await response.text();
+      if (!text) {
+        throw new Error('لم يتم استلام أي بيانات من الخادم.');
+      }
+
+      const parsedData: ExtractedPayload = JSON.parse(text);
       setExtractedData(parsedData);
-    } else {
-      const errorMessage = lastError?.message || 'حدث خطأ غير متوقع.';
-      setError(`فشل التحليل: ${errorMessage}. يرجى المحاولة لاحقاً.`);
+      
+    } catch (err: any) {
+      console.error('Extraction failed:', err);
+      setError(`فشل التحليل: ${err.message || 'حدث خطأ غير متوقع'}. يرجى المحاولة لاحقاً.`);
+    } finally {
+      setIsLoading(false);
     }
-    
-    setIsLoading(false);
   };
 
   const cancelExtraction = () => setExtractedData(null);
@@ -209,7 +163,7 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
             </div>
           )}
 
-          {/* جدول أجهزة التسجيل (إن وجدت) */}
+          {/* جدول أجهزة التسجيل */}
           {extractedData.recorders && extractedData.recorders.length > 0 && (
             <div className="mb-6 border border-slate-200 rounded-lg overflow-hidden">
               <div className="bg-slate-100 px-4 py-2 font-bold text-sm text-slate-800 flex justify-between items-center">
