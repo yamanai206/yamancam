@@ -1,0 +1,6 @@
+{
+  "name": "YamanCam",
+  "description": "نظام Yamancam لتجهيز الملفات التقنية ومخططات كاميرات المراقبة لمشاريع أم القيوين (تقارير التفتيش، القوائم التقنية، تقارير الصيانة، والمخططات الهندسية).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
