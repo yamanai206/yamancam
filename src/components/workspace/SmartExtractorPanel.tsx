@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { Upload, X, Sparkles, AlertCircle, Loader2, Image as ImageIcon } from 'lucide-react';
+import { Upload, X, Sparkles, AlertCircle, Loader2, Image as ImageIcon, CheckCircle2, RotateCcw } from 'lucide-react';
 import { GoogleGenAI } from '@google/genai';
 import { ExtractedPayload } from '../../types/project';
 
@@ -7,7 +7,6 @@ interface Props {
   onApplyExtracted: (payload: ExtractedPayload, mode: 'replace_cameras' | 'append_cameras') => void;
 }
 
-// دالة مساعدة لتنفيذ تأخير
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
@@ -15,6 +14,10 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
   const [additionalText, setAdditionalText] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  
+  // حالة جديدة لحفظ البيانات المستخرجة قبل تأكيد المستخدم
+  const [extractedData, setExtractedData] = useState<ExtractedPayload | null>(null);
+  
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const apiKey = import.meta.env.VITE_GEMINI_API_KEY;
@@ -34,6 +37,7 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
 
   const processFiles = (files: File[]) => {
     setError(null);
+    setExtractedData(null); // إخفاء شاشة المراجعة عند رفع صور جديدة
     files.forEach((file) => {
       if (!file.type.startsWith('image/')) {
         setError('الرجاء رفع صور فقط (PNG, JPG).');
@@ -65,9 +69,9 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
 
     setIsLoading(true);
     setError(null);
+    setExtractedData(null);
 
-    // --- بداية منطق إعادة المحاولة والتبديل بين النماذج ---
-    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.8-flash']; // نبدأ بالأخف
+    const modelsToTry = ['gemini-3.5-flash-lite', 'gemini-3.8-flash'];
     let lastError: any = null;
     let success = false;
     let parsedData: ExtractedPayload | null = null;
@@ -114,70 +118,179 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
           const cleanJson = responseText.replace(/```json/g, '').replace(/```/g, '').trim();
           parsedData = JSON.parse(cleanJson);
           
-          success = true; // نجحنا!
-          break; // اخرج من حلقة المحاولات
+          success = true;
+          break;
           
         } catch (err: any) {
           lastError = err;
-          console.warn(`المحاولة ${attempt} مع النموذج ${modelName} فشلت.`, err.message);
-          
-          // إذا لم يكن الخطأ 503 (ازدحام)، توقف فوراً لأن إعادة المحاولة لن تفيد
           const isRetryable = err.message?.includes('503') || err.status === 503;
-          if (!isRetryable) {
-            break;
-          }
-          
-          // إذا كانت هذه ليست المحاولة الأخيرة، انتظر قبل إعادة المحاولة (Exponential Backoff)
-          if (attempt < 3) {
-            const waitTime = attempt * 1000; // 1s, 2s
-            await sleep(waitTime);
-          }
+          if (!isRetryable) break;
+          if (attempt < 3) await sleep(attempt * 1000);
         }
       }
-      if (success) break; // إذا نجحنا مع هذا النموذج، لا داعي لتجربة النموذج التالي
+      if (success) break;
     }
 
     if (success && parsedData) {
-      onApplyExtracted(parsedData, 'replace_cameras');
+      // هنا التغيير: نقوم بحفظ البيانات في الحالة بدلاً من إرسالها فوراً
+      setExtractedData(parsedData);
     } else {
-      // عرض رسالة خطأ واضحة للمستخدم
-      const errorMessage = lastError?.message || 'حدث خطأ غير متوقع أثناء تحليل الصورة.';
-      setError(`فشل الاتصال بخدمة التحليل. السبب: ${errorMessage}. يرجى المحاولة مرة أخرى بعد قليل.`);
+      const errorMessage = lastError?.message || 'حدث خطأ غير متوقع.';
+      setError(`فشل التحليل: ${errorMessage}. يرجى المحاولة لاحقاً.`);
     }
     
     setIsLoading(false);
   };
 
-  // ... (بقية كود الواجهة يبقى كما هو تماماً)
+  // دالة للتراجع عن الاستخراج وإلغاء المراجعة
+  const cancelExtraction = () => {
+    setExtractedData(null);
+  };
+
   return (
-    <div className="max-w-4xl mx-auto space-y-6">
-        {/* ... الكود الخاص بالواجهة من الرفع والمعاينة ... */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <div onDrop={handleDrop} onDragOver={(e) => e.preventDefault()} className="...">
-                <Upload className="w-10 h-10 text-slate-400 mb-4" />
-                <p className="text-sm font-semibold text-slate-700 text-center">اسحب وأفلت صور السكرين شوت أو ملفات PDF هنا، أو الصق مباشرة بـ Ctrl+V</p>
-                <input type="file" multiple accept="image/*" className="hidden" ref={fileInputRef} onChange={handleFileChange} />
+    <div className="max-w-4xl mx-auto space-y-6 pb-20">
+      <div className="text-center space-y-2 mb-8">
+        <h1 className="text-xl font-bold text-slate-900">استخراج بيانات المشروع تلقائياً</h1>
+        <p className="text-sm text-slate-500">ارفع لقطات الشاشة، وسيقوم النظام بقراءتها لتعرض لك البيانات قبل إضافتها.</p>
+      </div>
+
+      {/* شاشة المراجعة تظهر فقط إذا كانت هناك بيانات مستخرجة */}
+      {extractedData ? (
+        <div className="bg-white border-2 border-emerald-500 rounded-xl p-6 shadow-lg animate-in fade-in zoom-in duration-300">
+          <div className="flex items-center gap-3 border-b border-slate-100 pb-4 mb-4">
+            <CheckCircle2 className="w-8 h-8 text-emerald-600" />
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">تم استخراج البيانات بنجاح!</h2>
+              <p className="text-sm text-slate-500">يرجى مراجعة البيانات أدناه وتحديد كيف تريد تطبيقها على المشروع.</p>
             </div>
-            <div className="bg-slate-50 rounded-xl p-4 min-h-[200px] border border-slate-200">
-                {images.length === 0 ? ( <div className="h-full flex flex-col items-center justify-center text-slate-400">...</div> ) : (
-                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                        {images.map((img, idx) => (
-                            <div key={idx} className="relative group rounded-lg overflow-hidden border border-slate-200">
-                                <img src={img} alt="preview" className="w-full h-24 object-cover" />
-                                <button onClick={() => removeImage(idx)} className="..."><X className="w-3 h-3" /></button>
-                            </div>
-                        ))}
-                    </div>
-                )}
+          </div>
+
+          <div className="space-y-4 mb-8">
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                <span className="block text-slate-500 text-xs mb-1">اسم المنشأة</span>
+                <span className="font-bold text-slate-900">{extractedData.facilityName || 'غير محدد'}</span>
+              </div>
+              <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
+                <span className="block text-slate-500 text-xs mb-1">المنطقة / الرخصة</span>
+                <span className="font-bold text-slate-900">{extractedData.area || '-'} / {extractedData.licenseOrPlotNo || '-'}</span>
+              </div>
             </div>
-        </div>
-        {/* ... حقل النص الإضافي وزر التحليل ... */}
-        <div className="flex flex-col items-center gap-4">
-            {error && ( <div className="...">{error}</div> )}
-            <button onClick={handleExtract} disabled={isLoading || images.length === 0} className="...">
-                {isLoading ? (<><Loader2 className="w-5 h-5 animate-spin" /> جاري التحليل...</>) : (<><Sparkles className="w-5 h-5" /> تحليل واستخراج البيانات الآن</>)}
+
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="bg-blue-50 p-3 rounded-lg border border-blue-200">
+                <span className="block text-blue-700 text-xs mb-1 font-semibold">عدد الكاميرات المستخرجة</span>
+                <span className="font-bold text-blue-900 text-lg">{extractedData.cameras?.length || 0} كاميرا</span>
+              </div>
+              <div className="bg-indigo-50 p-3 rounded-lg border border-indigo-200">
+                <span className="block text-indigo-700 text-xs mb-1 font-semibold">أجهزة التسجيل</span>
+                <span className="font-bold text-indigo-900 text-lg">{extractedData.recorders?.length || 0} جهاز</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-center gap-3 justify-end pt-4 border-t border-slate-100">
+            <button
+              onClick={cancelExtraction}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-lg transition-colors"
+            >
+              <RotateCcw className="w-4 h-4" />
+              إلغاء وتجاهل
             </button>
+            <button
+              onClick={() => onApplyExtracted(extractedData, 'append_cameras')}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-4 py-2 text-sm font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 border border-blue-200 rounded-lg transition-colors"
+            >
+              <Plus className="w-4 h-4" />
+              إضافة للبيانات الحالية
+            </button>
+            <button
+              onClick={() => onApplyExtracted(extractedData, 'replace_cameras')}
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2 text-sm font-bold text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg transition-colors"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              استبدال بيانات المشروع
+            </button>
+          </div>
         </div>
+      ) : (
+        /* واجهة الرفع الأصلية */
+        <>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div 
+              onDrop={handleDrop}
+              onDragOver={(e) => e.preventDefault()}
+              className="border-2 border-dashed border-slate-300 rounded-xl p-8 flex flex-col items-center justify-center bg-white hover:bg-slate-50 transition-colors cursor-pointer"
+              onClick={() => fileInputRef.current?.click()}
+            >
+              <Upload className="w-10 h-10 text-slate-400 mb-4" />
+              <p className="text-sm font-semibold text-slate-700 text-center">اسحب وأفلت صور السكرين شوت هنا، أو الصق مباشرة بـ Ctrl+V</p>
+              <input 
+                type="file" 
+                multiple 
+                accept="image/*" 
+                className="hidden" 
+                ref={fileInputRef}
+                onChange={handleFileChange}
+              />
+            </div>
+
+            <div className="bg-slate-50 rounded-xl p-4 min-h-[200px] border border-slate-200">
+              {images.length === 0 ? (
+                <div className="h-full flex flex-col items-center justify-center text-slate-400">
+                  <ImageIcon className="w-8 h-8 mb-2 opacity-50" />
+                  <span className="text-xs">لا توجد صور مرفقة بعد</span>
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                  {images.map((img, idx) => (
+                    <div key={idx} className="relative group rounded-lg overflow-hidden border border-slate-200">
+                      <img src={img} alt="preview" className="w-full h-24 object-cover" />
+                      <button 
+                        onClick={(e) => { e.stopPropagation(); removeImage(idx); }}
+                        className="absolute top-1 right-1 bg-red-600 text-white rounded-full p-1 opacity-0 group-hover:opacity-100 transition-opacity"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="bg-white border border-slate-200 rounded-xl p-4">
+            <label className="block text-sm font-semibold text-slate-700 mb-2">بيانات إضافية أو نص مسموع (اختياري)</label>
+            <textarea
+              value={additionalText}
+              onChange={(e) => setAdditionalText(e.target.value)}
+              placeholder="مثال: اسم المنشأة، رقم الرخصة..."
+              className="w-full h-24 rounded-lg border border-slate-200 p-3 text-sm focus:outline-none focus:border-blue-600 resize-none bg-slate-50"
+            />
+          </div>
+
+          <div className="flex flex-col items-center gap-4 mt-8">
+            {error && (
+              <div className="w-full flex items-start gap-2 text-sm font-semibold text-red-700 bg-red-50 border border-red-200 rounded-lg p-4">
+                <AlertCircle className="w-5 h-5 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            <button
+              onClick={handleExtract}
+              disabled={isLoading || images.length === 0}
+              className="inline-flex items-center gap-2 px-8 py-3 text-sm font-bold text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors"
+            >
+              {isLoading ? (
+                <><Loader2 className="w-5 h-5 animate-spin" /> جاري التحليل واستخراج البيانات...</>
+              ) : (
+                <><Sparkles className="w-5 h-5" /> تحليل واستخراج البيانات الآن</>
+              )}
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 };
