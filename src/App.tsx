@@ -10,7 +10,6 @@ import {
   Menu,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   Upload,
   Users,
@@ -69,12 +68,6 @@ type WorkspaceTab =
 
 const PROJECTS_STORAGE_KEY = 'yamancam_projects_v1';
 const COMPANY_STORAGE_KEY = 'yamancam_company_v1';
-
-/** Gemini extractor only available when VITE_GEMINI_API_KEY is provided at build time */
-const HAS_GEMINI_KEY = Boolean(
-  typeof import.meta !== 'undefined' &&
-    (import.meta as any).env?.VITE_GEMINI_API_KEY
-);
 
 function loadSavedProjects(): ProjectData[] {
   try {
@@ -486,9 +479,9 @@ export default function App() {
     );
   }, [projects, sidebarSearch]);
 
-  // Role-aware navigation (extract hidden without Gemini key)
-  const allNavLinks: Array<{ id: WorkspaceTab; label: string; perm: string; requiresGemini?: boolean }> = [
-    { id: 'extract',  label: tr('استيراد سكرين شوت', 'Screenshot Import'), perm: 'project.write', requiresGemini: true },
+  // Role-aware navigation
+  const allNavLinks: Array<{ id: WorkspaceTab; label: string; perm: string }> = [
+    { id: 'extract',  label: tr('استيراد سكرين شوت', 'Screenshot Import'), perm: 'project.write' },
     { id: 'facility', label: tr('بيانات المشروع', 'Project Details'),       perm: 'project.write' },
     { id: 'hardware', label: tr('الكاميرات والأجهزة', 'Cameras & Hardware'), perm: 'project.write' },
     { id: 'drawing',  label: tr('المخططات', 'Floor Plans'),                  perm: 'drawing.edit' },
@@ -497,7 +490,6 @@ export default function App() {
   ];
 
   const navLinks = allNavLinks.filter((l) => {
-    if (l.requiresGemini && !HAS_GEMINI_KEY) return false;
     if (l.perm === '__admin__') return isAdmin;
     return hasPermission(l.perm);
   });
@@ -788,22 +780,7 @@ export default function App() {
           {/* Workspace Body */}
           <div className="flex-1 p-5 lg:p-8 max-w-[1320px] w-full mx-auto">
             {safeTab === 'extract' && (
-              HAS_GEMINI_KEY ? (
-                <SmartExtractorPanel onApplyExtracted={handleApplyExtracted} />
-              ) : (
-                <div className="max-w-2xl mx-auto bg-white border border-slate-200 rounded-lg p-6 text-center space-y-3">
-                  <Sparkles className="w-8 h-8 text-slate-400 mx-auto" />
-                  <h2 className="text-base font-bold text-slate-900">
-                    {tr('ميزة الاستخراج بالذكاء الاصطناعي غير مفعّلة', 'AI extraction is disabled')}
-                  </h2>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {tr(
-                      'لا يوجد مفتاح Gemini API. أضف VITE_GEMINI_API_KEY إلى ملف .env.local ثم أعد تشغيل الخادم. يمكنك في الوقت الحالي إدخال بيانات المشروع يدوياً من تبويب «بيانات المشروع» و«الكاميرات والأجهزة».',
-                      'No Gemini API key found. Add VITE_GEMINI_API_KEY to .env.local and restart the server. Meanwhile, enter project data manually via the Project Details and Cameras & Hardware tabs.'
-                    )}
-                  </p>
-                </div>
-              )
+              <SmartExtractorPanel onApplyExtracted={handleApplyExtracted} />
             )}
 
             {safeTab === 'facility' && (
