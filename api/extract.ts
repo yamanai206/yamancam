@@ -1,31 +1,17 @@
-// api/extract.ts
 import { GoogleGenAI } from '@google/genai';
 
 export default async function handler(req: any, res: any) {
-  // 1. التأكد من أن الطلب هو POST
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
-  }
+  if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
 
   try {
-    // 2. استخراج البيانات من جسم الطلب
     const { images, additionalText } = req.body;
+    if (!images || images.length === 0) return res.status(400).json({ error: 'No images provided' });
 
-    if (!images || images.length === 0) {
-      return res.status(400).json({ error: 'No images provided' });
-    }
-
-    // 3. قراءة المفتاح السري من متغيرات البيئة
     const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      console.error('GEMINI_API_KEY is not set in environment variables.');
-      return res.status(500).json({ error: 'Server configuration error: API key missing.' });
-    }
+    if (!apiKey) return res.status(500).json({ error: 'Server configuration error: API key missing.' });
 
-    // 4. تهيئة Gemini
     const ai = new GoogleGenAI({ apiKey });
     
-    // تحويل الصور إلى الصيغة التي يتوقعها Gemini
     const imageParts = images.map((img: string) => ({
       inlineData: {
         data: img.split(',')[1],
@@ -33,7 +19,7 @@ export default async function handler(req: any, res: any) {
       },
     }));
 
-    // 5. تجهيز الأمر (Prompt) مع إضافة الـ UPS
+    // التعليمات المحدثة
     const prompt = `
       أنت خبير في أنظمة كاميرات المراقبة. قم باستخراج بيانات المشروع من هذه الصور.
       ${additionalText ? `معلومات إضافية من المستخدم: ${additionalText}` : ''}
@@ -43,6 +29,7 @@ export default async function handler(req: any, res: any) {
         "facilityName": "اسم المنشأة",
         "licenseOrPlotNo": "رقم الرخصة",
         "area": "المنطقة",
+        "stickerNumber": "رقم اللوحة أو الملصق (Sticker / Board Number)",
         "noOfCameras": 0,
         "cameras": [
           { "model": "موديل الكاميرا", "serialNumber": "الرقم التسلسلي", "location": "INDOOR أو OUTDOOR" }
@@ -50,29 +37,24 @@ export default async function handler(req: any, res: any) {
         "recorders": [
           { "type": "NVR أو DVR", "channels": "16 CH", "model": "الموديل", "serialNumber": "الرقم التسلسلي" }
         ],
-        "ups": {
-          "quantity": 1,
-          "model": "موديل الـ UPS",
-          "serialNumber": "الرقم التسلسلي للـ UPS"
-        }
+        "hdds": [
+          { "quantity": 1, "capacityTb": 8 }
+        ],
+        "ups": [
+          { "quantity": 1, "model": "موديل الـ UPS", "serialNumber": "الرقم التسلسلي" }
+        ]
       }
     `;
 
-    // 6. إرسال الطلب إلى Gemini
     const response = await ai.models.generateContent({
-      model: 'gemini-3.5-flash-lite', // النموذج الخفيف السريع
+      model: 'gemini-3.5-flash-lite',
       contents: [{ role: 'user', parts: [{ text: prompt }, ...imageParts] }],
-      config: {
-        responseMimeType: 'application/json',
-      },
+      config: { responseMimeType: 'application/json' },
     });
 
     const responseText = response.text;
-    if (!responseText) {
-      throw new Error('No response text from Gemini.');
-    }
+    if (!responseText) throw new Error('No response text from Gemini.');
 
-    // 7. إرجاع النتيجة بنجاح إلى الواجهة الأمامية
     return res.status(200).json(JSON.parse(responseText));
 
   } catch (error: any) {

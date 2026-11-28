@@ -49,7 +49,7 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
       const reader = new FileReader();
       reader.onload = (event) => {
         if (event.target?.result) {
-        setImages((prev) => [...prev, event.target!.result as string]);
+          setImages((prev) => [...prev, event.target!.result as string]);
         }
       };
       reader.readAsDataURL(file);
@@ -96,12 +96,11 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
     }
   };
 
-  // دالة مساعدة للتعامل مع الأزرار وإغلاق الشاشة فوراً
   const handleApply = (mode: 'replace_cameras' | 'append_cameras') => {
     if (!extractedData) return;
     onApplyExtracted(extractedData, mode);
     
-    // إعادة تعيين الشاشة فوراً بعد الحفظ لتجنب الضغط المتكرر
+    // إعادة تعيين الشاشة فوراً
     setExtractedData(null);
     setImages([]);
     setAdditionalText('');
@@ -124,7 +123,7 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
             </div>
           </div>
 
-          {/* الملخص العام */}
+          {/* الملخص العام ورقم اللوحة */}
           <div className="grid grid-cols-2 gap-4 text-sm mb-6">
             <div className="bg-slate-50 p-3 rounded-lg border border-slate-200">
               <span className="block text-slate-500 text-xs mb-1">اسم المنشأة</span>
@@ -134,6 +133,12 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
               <span className="block text-slate-500 text-xs mb-1">المنطقة / الرخصة</span>
               <span className="font-bold text-slate-900">{extractedData.area || '-'} / {extractedData.licenseOrPlotNo || '-'}</span>
             </div>
+            {extractedData.stickerNumber && (
+              <div className="bg-indigo-50 p-3 rounded-lg border border-indigo-200 col-span-2">
+                <span className="block text-indigo-700 text-xs mb-1 font-semibold">رقم اللوحة / الملصق (Sticker)</span>
+                <span className="font-bold text-indigo-900">{extractedData.stickerNumber}</span>
+              </div>
+            )}
           </div>
 
           {/* جدول الكاميرات */}
@@ -195,6 +200,60 @@ export const SmartExtractorPanel: React.FC<Props> = ({ onApplyExtracted }) => {
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+
+          {/* جدول الهاردات */}
+          {extractedData.hdds && extractedData.hdds.length > 0 && (
+            <div className="mb-6 border border-slate-200 rounded-lg overflow-hidden">
+              <div className="bg-slate-100 px-4 py-2 font-bold text-sm text-slate-800">
+                أقراص التخزين المستخرجة (HDD)
+              </div>
+              <table className="w-full text-right text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>
+                    <th className="p-2 font-semibold text-slate-600">الكمية (Qty)</th>
+                    <th className="p-2 font-semibold text-slate-600">السعة (Capacity TB)</th>
+                    <th className="p-2 font-semibold text-slate-600">الإجمالي</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {extractedData.hdds.map((hdd, i) => (
+                    <tr key={i} className="hover:bg-slate-50">
+                      <td className="p-2 font-bold text-slate-800">{hdd.quantity}</td>
+                      <td className="p-2 text-slate-600">{hdd.capacityTb} TB</td>
+                      <td className="p-2 font-bold text-blue-700">{hdd.quantity * hdd.capacityTb} TB</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* جدول UPS */}
+          {extractedData.ups && extractedData.ups.length > 0 && (
+            <div className="mb-6 border border-slate-200 rounded-lg overflow-hidden">
+              <div className="bg-slate-100 px-4 py-2 font-bold text-sm text-slate-800">
+                البطاريات الاحتياطية (UPS)
+              </div>
+              <table className="w-full text-right text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200">
+                  <tr>
+                    <th className="p-2 font-semibold text-slate-600">الكمية</th>
+                    <th className="p-2 font-semibold text-slate-600">الموديل</th>
+                    <th className="p-2 font-semibold text-slate-600">الرقم التسلسلي</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {extractedData.ups.map((u, i) => (
+                    <tr key={i} className="hover:bg-slate-50">
+                      <td className="p-2 font-bold text-slate-800">{u.quantity}</td>
+                      <td className="p-2 font-bold text-slate-800" dir="ltr">{u.model || '-'}</td>
+                      <td className="p-2 font-mono text-slate-600" dir="ltr">{u.serialNumber || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           )}
 

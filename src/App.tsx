@@ -105,7 +105,6 @@ export default function App() {
         if (compData) {
           setCompany(compData.data as CompanySettings);
         } else if (isAdmin) {
-          // إذا لم توجد إعدادات، والأدمن هو من يدخل، ننشئ الإعدادات الافتراضية
           await supabase.from('company_settings').upsert({ id: 'global', data: DEFAULT_COMPANY_SETTINGS });
         }
       } catch (err) {
@@ -121,7 +120,16 @@ export default function App() {
 
         if (error) throw error;
 
-        const loadedProjects = (data || []).map((row) => row.data as ProjectData);
+        const loadedProjects = (data || []).map((row) => {
+          const proj = row.data as ProjectData;
+          // تحويل البيانات القديمة (object) إلى مصفوفة لتفادي الأخطاء
+          if (proj.ups && !Array.isArray(proj.ups)) {
+            proj.ups = [proj.ups as any]; 
+          } else if (!proj.ups) {
+            proj.ups = [];
+          }
+          return proj;
+        });
         
         if (loadedProjects.length === 0) {
           const fresh = createBlankProject('مشروع جديد');
@@ -160,9 +168,8 @@ export default function App() {
     setTimeout(() => setToastMessage((prev) => (prev === msg ? null : prev)), 3200);
   };
 
-  // دالة حفظ إعدادات الشركة في السحابة
   const handleCompanySettingsChange = async (newSettings: CompanySettings) => {
-    setCompany(newSettings); // تحديث فوري في الواجهة
+    setCompany(newSettings);
     
     if (!isAdmin) {
       showToast(tr('عذراً، فقط مدير النظام يمكنه تعديل إعدادات الشركة.', 'Only admins can modify company settings.'));
@@ -327,20 +334,28 @@ export default function App() {
         });
       }
 
+      // حفظ الهاردات
       if (payload.hdds && payload.hdds.length > 0) {
         const now = Date.now();
         const mappedHdds = payload.hdds
           .filter((h) => (h.quantity || 0) > 0 && (h.capacityTb || 0) > 0)
-          .map((h, idx) => ({ id: `ai-hdd-${now}-${idx}`, quantity: Math.round(h.quantity || 1), capacityTb: Number(h.capacityTb || 10) }));
+          .map((h, idx) => ({ 
+            id: `ai-hdd-${now}-${idx}`, 
+            quantity: Math.round(h.quantity || 1), 
+            capacityTb: Number(h.capacityTb || 8) 
+          }));
         if (mappedHdds.length > 0) next.hdds = mappedHdds;
       }
 
-      if (payload.ups && (payload.ups.model || payload.ups.serialNumber || payload.ups.quantity)) {
-        next.ups = {
-          quantity: payload.ups.quantity ?? prev.ups.quantity,
-          model: payload.ups.model?.trim().toUpperCase() || prev.ups.model,
-          serialNumber: payload.ups.serialNumber?.trim().toUpperCase() || prev.ups.serialNumber,
-        };
+      // حفظ الـ UPS (كمصفوفة)
+      if (payload.ups && payload.ups.length > 0) {
+        const now = Date.now();
+        next.ups = payload.ups.map((u: any, idx: number) => ({
+          id: `ups-${now}-${idx}`,
+          quantity: u.quantity || 1,
+          model: (u.model || '').trim().toUpperCase(),
+          serialNumber: (u.serialNumber || '').trim().toUpperCase(),
+        }));
       }
 
       const days = computeRecordingDays(next.recordingDateFrom, next.recordingDateTo);
