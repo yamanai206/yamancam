@@ -56,6 +56,8 @@ import { HardwareInventoryPanel } from './components/workspace/HardwareInventory
 import { DrawingStudioPanel } from './components/workspace/DrawingStudioPanel';
 import { CompanySettingsPanel } from './components/workspace/CompanySettingsPanel';
 import { DocumentPreviewHub } from './components/workspace/DocumentPreviewHub';
+// استيراد Supabase
+import { supabase } from './lib/supabase';
 
 type WorkspaceTab =
   | 'extract'
@@ -66,32 +68,7 @@ type WorkspaceTab =
   | 'preview'
   | 'users';
 
-const PROJECTS_STORAGE_KEY = 'yamancam_projects_v1';
 const COMPANY_STORAGE_KEY = 'yamancam_company_v1';
-
-function loadSavedProjects(): ProjectData[] {
-  try {
-    const raw = localStorage.getItem(PROJECTS_STORAGE_KEY);
-    if (!raw) return [STG_TEMPLATE_PROJECT];
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed) && parsed.length > 0) {
-      return parsed.map((proj: ProjectData) => {
-        if (proj.id !== STG_TEMPLATE_PROJECT.id) return proj;
-        return {
-          ...proj,
-          floorPlans: proj.floorPlans.map((sheet) => {
-            if (sheet.elements !== undefined || sheet.imageDataUrl) return sheet;
-            const tpl = STG_TEMPLATE_PROJECT.floorPlans.find((s) => s.id === sheet.id);
-            return tpl ? { ...sheet, elements: tpl.elements } : sheet;
-          }),
-        };
-      });
-    }
-  } catch {
-    // ignore corrupted local storage
-  }
-  return [STG_TEMPLATE_PROJECT];
-}
 
 function loadCompanySettings(): CompanySettings {
   try {
@@ -109,12 +86,12 @@ function loadCompanySettings(): CompanySettings {
 
 export default function App() {
   const { isEn, dir, toggleLang, tr } = useLanguage();
-  const { user, logout, hasPermission, isAdmin, isLoading } = useAuth();
+  const { user, logout, hasPermission, isAdmin, isLoading: isAuthLoading } = useAuth();
 
-  const [projects, setProjects] = useState<ProjectData[]>(loadSavedProjects);
-  const [activeProjectId, setActiveProjectId] = useState<string>(
-    () => loadSavedProjects()[0]?.id || STG_TEMPLATE_PROJECT.id
-  );
+  const [projects, setProjects] = useState<ProjectData[]>([]);
+  const [isProjectsLoading, setIsProjectsLoading] = useState(true);
+  const [activeProjectId, setActiveProjectId] = useState<string>('');
+  
   const [company, setCompany] = useState<CompanySettings>(loadCompanySettings);
   const [cloudSync, setCloudSync] = useState<CloudSyncSettings>(loadCloudSyncSettings);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('preview');
@@ -124,27 +101,50 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const importJsonRef = useRef<HTMLInputElement>(null);
 
+  // جلب المشاريع من Supabase عند تسجيل الدخول
+  useEffect(() => {
+    if (!user) return;
+
+    const fetchProjects = async () => {
+      setIsProjectsLoading(true);
+      const { data, error } = await supabase
+        .from('projects')
+        .select('*')
+        .order('updated_at', { ascending: false });
+
+      if (error) {
+        console.error('Error fetching projects:', error);
+        showToast(tr('فشل جلب المشاريع من السحابة.', 'Failed to fetch projects from cloud.'));
+      } else if (data) {
+        const loadedProjects = data.map((row) => row.data as ProjectData);
+        
+        // إذا لم يكن هناك أي مشروع، قم بإنشاء مشروع فارغ افتراضي
+        if (loadedProjects.length === 0) {
+          const fresh = createBlankProject('مشروع جديد');
+          loadedProjects.push(fresh);
+          await saveProjectToCloud(fresh);
+        }
+
+        setProjects(loadedProjects);
+        setActiveProjectId(loadedProjects[0].id);
+      }
+      setIsProjectsLoading(false);
+    };
+
+    fetchProjects();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) || projects[0],
     [projects, activeProjectId]
   );
 
-  // Auto-save projects
-  useEffect(() => {
-    try {
-      localStorage.setItem(PROJECTS_STORAGE_KEY, JSON.stringify(projects));
-    } catch {
-      // storage quota exceeded if many uncompressed floor plan images are attached
-    }
-  }, [projects]);
-
-  // Auto-save company branding
+  // حفظ إعدادات الشركة محلياً (لأنها لا تحتاج للسحابة حالياً)
   useEffect(() => {
     try {
       localStorage.setItem(COMPANY_STORAGE_KEY, JSON.stringify(company));
-    } catch {
-      // ignore quota error
-    }
+    } catch {}
   }, [company]);
 
   const handleChangeCloudSync = (next: CloudSyncSettings) => {
@@ -152,124 +152,50 @@ export default function App() {
     saveCloudSyncSettings(next);
   };
 
-  // Debounced Mock Cloud Auto-Save when enabled
-  useEffect(() => {
-    if (!cloudSync.enabled || !cloudSync.autoSyncOnChange) return;
-    const timer = window.setTimeout(() => {
-      setCloudSync((prev) => syncToMockCloudVault(projects, company, prev));
-    }, 900);
-    return () => window.clearTimeout(timer);
-  }, [projects, company, cloudSync.enabled, cloudSync.autoSyncOnChange, cloudSync.includeCompanySettings]);
-
   const showToast = (msg: string) => {
     setToastMessage(msg);
-    setTimeout(() => {
-      setToastMessage((prev) => (prev === msg ? null : prev));
-    }, 3200);
+    setTimeout(() => setToastMessage((prev) => (prev === msg ? null : prev)), 3200);
   };
 
-  const handleSyncMockCloudNow = async () => {
-    await new Promise((resolve) => setTimeout(resolve, 260));
-    setCloudSync((prev) => syncToMockCloudVault(projects, company, prev));
-    showToast(
-      tr(
-        `تمت مزامنة ${projects.length} مشروع في الخزنة المحلية بنجاح.`,
-        `Synced ${projects.length} project(s) to the local mock cloud vault.`
-      )
-    );
-  };
-
-  const handleExportCloudZip = async () => {
-    try {
-      const result = await exportAllProjectsAsZip(
-        projects,
-        company,
-        cloudSync.includeCompanySettings
-      );
-      setCloudSync((prev) => {
-        const synced = syncToMockCloudVault(projects, company, prev);
-        const updated: CloudSyncSettings = {
-          ...synced,
-          lastZipExportAt: result.exportedAt,
-          lastArchiveSizeKb: result.sizeKb,
-        };
-        saveCloudSyncSettings(updated);
-        return updated;
-      });
-      showToast(
-        tr(
-          `تم مزامنة وتحميل الأرشيف المضغوط (${result.filename} — ${result.sizeKb} KB).`,
-          `Synced and downloaded ZIP backup (${result.filename} — ${result.sizeKb} KB).`
-        )
-      );
-    } catch {
-      showToast(tr('تعذر إنشاء الملف المضغوط ZIP.', 'Failed to create compressed ZIP archive.'));
-    }
-  };
-
-  const handleRestoreCloudZip = async (file: File) => {
-    try {
-      const { projects: restoredProjects, company: restoredCompany } =
-        await importProjectsFromZip(file);
-      if (restoredProjects.length === 0) {
-        showToast(
-          tr(
-            'لم يتم العثور على مشاريع صالحة داخل ملف ZIP.',
-            'No valid projects found inside the ZIP archive.'
-          )
-        );
-        return;
-      }
-
-      setProjects((prev) => {
-        const byId = new Map<string, ProjectData>();
-        prev.forEach((p) => byId.set(p.id, p));
-        restoredProjects.forEach((p) => byId.set(p.id, p));
-        return Array.from(byId.values());
-      });
-      setActiveProjectId(restoredProjects[0].id);
-
-      if (restoredCompany) {
-        setCompany((prev) => ({ ...prev, ...restoredCompany }));
-      }
-
-      showToast(
-        tr(
-          `تمت استعادة ${restoredProjects.length} مشروع من الملف المضغوط بنجاح.`,
-          `Restored ${restoredProjects.length} project(s) from ZIP backup.`
-        )
-      );
-    } catch {
-      showToast(
-        tr(
-          'تعذر قراءة ملف ZIP. تأكد من أنه نسخة احتياطية صالحة من YamanCam.',
-          'Could not read ZIP file. Make sure it is a valid YamanCam backup.'
-        )
-      );
+  // دالة مساعدة لحفظ مشروع في Supabase
+  const saveProjectToCloud = async (project: ProjectData) => {
+    if (!user) return;
+    const { error } = await supabase.from('projects').upsert({
+      id: project.id,
+      owner_id: user.id,
+      facility_name: project.facilityName,
+      data: project,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) {
+      console.error('Error saving project:', error);
+      showToast(tr('فشل حفظ المشروع في السحابة.', 'Failed to save project to cloud.'));
     }
   };
 
   const updateActiveProject = (updater: (prev: ProjectData) => ProjectData) => {
     setProjects((prev) =>
-      prev.map((p) => (p.id === activeProject.id ? updater(p) : p))
+      prev.map((p) => {
+        if (p.id === activeProject.id) {
+          const updated = updater(p);
+          saveProjectToCloud(updated); // حفظ غير متزامن في الخلفية
+          return updated;
+        }
+        return p;
+      })
     );
   };
 
-  const handleNewProject = () => {
+  const handleNewProject = async () => {
     const fresh = createBlankProject(`UAQ PROJECT ${projects.length + 1}`);
     setProjects((prev) => [fresh, ...prev]);
     setActiveProjectId(fresh.id);
+    await saveProjectToCloud(fresh);
     setActiveTab('extract');
     setMobileSidebarOpen(false);
-    showToast(
-      tr(
-        'تم إنشاء مشروع جديد.',
-        'New project created.'
-      )
-    );
   };
 
-  const handleDuplicateProject = (proj: ProjectData) => {
+  const handleDuplicateProject = async (proj: ProjectData) => {
     const copy: ProjectData = {
       ...JSON.parse(JSON.stringify(proj)),
       id: `proj-${Date.now()}`,
@@ -278,16 +204,23 @@ export default function App() {
     };
     setProjects((prev) => [copy, ...prev]);
     setActiveProjectId(copy.id);
+    await saveProjectToCloud(copy);
     showToast(tr(`تم نسخ المشروع: ${copy.facilityName}`, `Duplicated project: ${copy.facilityName}`));
   };
 
-  const handleDeleteProject = (id: string) => {
+  const handleDeleteProject = async (id: string) => {
     if (projects.length <= 1) return;
+    
+    // حذف من قاعدة البيانات
+    const { error } = await supabase.from('projects').delete().eq('id', id);
+    if (error) {
+      showToast(tr('فشل حذف المشروع.', 'Failed to delete project.'));
+      return;
+    }
+
     const next = projects.filter((p) => p.id !== id);
     setProjects(next);
-    if (activeProjectId === id) {
-      setActiveProjectId(next[0].id);
-    }
+    if (activeProjectId === id) setActiveProjectId(next[0].id);
     showToast(tr('تم حذف المشروع.', 'Project deleted.'));
   };
 
@@ -334,25 +267,14 @@ export default function App() {
           const inferred = inferCameraSpecsFromModel(model);
           const locUpper = (c.location || '').toUpperCase();
           const location: CameraLocation =
-            locUpper === 'OUTDOOR' || locUpper === 'INDOOR'
-              ? (locUpper as CameraLocation)
-              : inferred.location;
+            locUpper === 'OUTDOOR' || locUpper === 'INDOOR' ? (locUpper as CameraLocation) : inferred.location;
 
           const validForms: CameraFormType[] = [
-            'WDR_DOME_4MP',
-            'WDR_DOME_4MP_VF',
-            'DOME_2MP',
-            'WDR_BULLET_4MP',
-            'WDR_BULLET_4MP_VF',
-            'BULLET_2MP',
-            'BULLET_4MP',
-            'BULLET_COLORVU_4MP',
-            'DOME_4MP',
+            'WDR_DOME_4MP', 'WDR_DOME_4MP_VF', 'DOME_2MP', 'WDR_BULLET_4MP', 
+            'WDR_BULLET_4MP_VF', 'BULLET_2MP', 'BULLET_4MP', 'BULLET_COLORVU_4MP', 'DOME_4MP'
           ];
           const formCandidate = (c.cameraForm || '').toUpperCase() as CameraFormType;
-          const cameraForm = validForms.includes(formCandidate)
-            ? formCandidate
-            : inferred.cameraForm;
+          const cameraForm = validForms.includes(formCandidate) ? formCandidate : inferred.cameraForm;
 
           return {
             id: `ai-cam-${now}-${idx}`,
@@ -364,39 +286,29 @@ export default function App() {
             notes: c.notes,
           };
         });
-
         next.cameras = mode === 'replace_cameras' ? mapped : [...prev.cameras, ...mapped];
       }
 
       if (payload.recorders && payload.recorders.length > 0) {
         const now = Date.now();
-        const mappedRecs: RecorderItem[] = payload.recorders.map((r, idx) => {
+        next.recorders = payload.recorders.map((r, idx) => {
           const t = (r.type || 'NVR').toUpperCase();
-          const type: RecorderItem['type'] =
-            t === 'DVR' || t === 'VMS' ? (t as RecorderItem['type']) : 'NVR';
+          const type: RecorderItem['type'] = t === 'DVR' || t === 'VMS' ? (t as RecorderItem['type']) : 'NVR';
           return {
-            id: `ai-rec-${now}-${idx}`,
-            type,
+            id: `ai-rec-${now}-${idx}`, type,
             channels: (r.channels || '16 CH').trim().toUpperCase(),
             model: (r.model || '').trim().toUpperCase(),
             serialNumber: (r.serialNumber || '').trim().toUpperCase(),
           };
         });
-        next.recorders = mappedRecs;
       }
 
       if (payload.hdds && payload.hdds.length > 0) {
         const now = Date.now();
-        const mappedHdds: HddItem[] = payload.hdds
+        const mappedHdds = payload.hdds
           .filter((h) => (h.quantity || 0) > 0 && (h.capacityTb || 0) > 0)
-          .map((h, idx) => ({
-            id: `ai-hdd-${now}-${idx}`,
-            quantity: Math.round(h.quantity || 1),
-            capacityTb: Number(h.capacityTb || 10),
-          }));
-        if (mappedHdds.length > 0) {
-          next.hdds = mappedHdds;
-        }
+          .map((h, idx) => ({ id: `ai-hdd-${now}-${idx}`, quantity: Math.round(h.quantity || 1), capacityTb: Number(h.capacityTb || 10) }));
+        if (mappedHdds.length > 0) next.hdds = mappedHdds;
       }
 
       if (payload.ups && (payload.ups.model || payload.ups.serialNumber || payload.ups.quantity)) {
@@ -408,25 +320,16 @@ export default function App() {
       }
 
       const days = computeRecordingDays(next.recordingDateFrom, next.recordingDateTo);
-      if (days !== null) {
-        next.recordingDays90 = days >= 80 ? 'YES' : 'NO';
-      }
+      if (days !== null) next.recordingDays90 = days >= 80 ? 'YES' : 'NO';
 
       return next;
     });
 
-    showToast(
-      tr(
-        'تم دمج البيانات المستخرجة في المشروع بنجاح.',
-        'Extracted data merged into the project successfully.'
-      )
-    );
+    showToast(tr('تم دمج البيانات المستخرجة في المشروع بنجاح.', 'Extracted data merged successfully.'));
   };
 
   const handleExportProjectJson = () => {
-    const blob = new Blob([JSON.stringify(activeProject, null, 2)], {
-      type: 'application/json',
-    });
+    const blob = new Blob([JSON.stringify(activeProject, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -439,23 +342,15 @@ export default function App() {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result)) as ProjectData;
         if (parsed && parsed.facilityName && Array.isArray(parsed.cameras)) {
-          const imported: ProjectData = {
-            ...parsed,
-            id: `proj-${Date.now()}`,
-            updatedAt: new Date().toISOString(),
-          };
+          const imported: ProjectData = { ...parsed, id: `proj-${Date.now()}`, updatedAt: new Date().toISOString() };
           setProjects((prev) => [imported, ...prev]);
           setActiveProjectId(imported.id);
-          showToast(
-            tr(
-              `تم استيراد المشروع: ${imported.facilityName}`,
-              `Imported project: ${imported.facilityName}`
-            )
-          );
+          await saveProjectToCloud(imported);
+          showToast(tr(`تم استيراد المشروع: ${imported.facilityName}`, `Imported project: ${imported.facilityName}`));
         }
       } catch {
         showToast(tr('تعذر قراءة ملف JSON.', 'Failed to read JSON file.'));
@@ -465,21 +360,17 @@ export default function App() {
     e.target.value = '';
   };
 
-  const stats = useMemo(() => computeCameraStats(activeProject?.cameras || []), [activeProject?.cameras]);
-  const hddSummary = useMemo(() => formatHddSummaryLines(activeProject?.hdds || []), [activeProject?.hdds]);
+  const stats = useMemo(() => activeProject ? computeCameraStats(activeProject.cameras) : { total: 0, indoor: 0, outdoor: 0 }, [activeProject?.cameras]);
+  const hddSummary = useMemo(() => activeProject ? formatHddSummaryLines(activeProject.hdds) : { totalTb: 0, lines: [] }, [activeProject?.hdds]);
 
   const filteredProjects = useMemo(() => {
     const q = sidebarSearch.trim().toLowerCase();
     if (!q) return projects;
     return projects.filter(
-      (p) =>
-        p.facilityName.toLowerCase().includes(q) ||
-        p.area.toLowerCase().includes(q) ||
-        p.referenceNo.toLowerCase().includes(q)
+      (p) => p.facilityName.toLowerCase().includes(q) || p.area.toLowerCase().includes(q) || p.referenceNo.toLowerCase().includes(q)
     );
   }, [projects, sidebarSearch]);
 
-  // Role-aware navigation
   const allNavLinks: Array<{ id: WorkspaceTab; label: string; perm: string }> = [
     { id: 'extract',  label: tr('استيراد سكرين شوت', 'Screenshot Import'), perm: 'project.write' },
     { id: 'facility', label: tr('بيانات المشروع', 'Project Details'),       perm: 'project.write' },
@@ -489,101 +380,60 @@ export default function App() {
     { id: 'users',    label: tr('المستخدمون', 'Users'),                      perm: '__admin__' },
   ];
 
-  const navLinks = allNavLinks.filter((l) => {
-    if (l.perm === '__admin__') return isAdmin;
-    return hasPermission(l.perm);
-  });
+  const navLinks = allNavLinks.filter((l) => (l.perm === '__admin__' ? isAdmin : hasPermission(l.perm)));
 
-  // Guard against stale activeTab when role changes
   const validTabIds = navLinks.map((l) => l.id);
   const safeTab: WorkspaceTab = validTabIds.includes(activeTab) ? activeTab : 'preview';
 
-  // ----- Auth gate -----
-  if (isLoading) {
+  if (isAuthLoading || isProjectsLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-sm font-semibold text-slate-600">
-          {tr('جارٍ التحميل...', 'Loading...')}
+        <div className="text-sm font-semibold text-slate-600 flex items-center gap-2">
+          <div className="w-4 h-4 border-2 border-blue-700 border-t-transparent rounded-full animate-spin"></div>
+          {tr('جارٍ تحميل النظام...', 'Loading system...')}
         </div>
       </div>
     );
   }
 
   if (!user) return <LoginPage />;
+  if (!activeProject) return null; // حماية إضافية
 
   return (
     <div dir={dir} className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
       {/* Strict 3-Zone Top Bar */}
       <header className="no-print sticky top-0 z-30 bg-white border-b border-slate-200 px-4 lg:px-6 h-14 flex items-center justify-between gap-6">
-        {/* Zone 1: Brand Wordmark */}
         <div className="flex items-center gap-3 shrink-0">
-          <button
-            type="button"
-            onClick={() => setMobileSidebarOpen((v) => !v)}
-            className="lg:hidden p-1.5 text-slate-600 hover:text-slate-900 cursor-pointer"
-            aria-label={tr('قائمة المشاريع', 'Projects Menu')}
-          >
+          <button type="button" onClick={() => setMobileSidebarOpen((v) => !v)} className="lg:hidden p-1.5 text-slate-600 hover:text-slate-900 cursor-pointer">
             {mobileSidebarOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('preview')}
-            aria-label="YamanCam"
-            className="flex items-center shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
-          >
+          <button type="button" onClick={() => setActiveTab('preview')} aria-label="YamanCam" className="flex items-center shrink-0 cursor-pointer">
             <YamanCamLogo heightClass="h-10" />
           </button>
         </div>
 
-        {/* Zone 2: Navigation Links */}
         <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
           {navLinks.map((link) => (
-            <button
-              key={link.id}
-              type="button"
-              onClick={() => setActiveTab(link.id)}
-              className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                safeTab === link.id
-                  ? 'border-blue-700 text-slate-950'
-                  : 'border-transparent hover:text-slate-900 hover:border-slate-300'
-              }`}
-            >
+            <button key={link.id} type="button" onClick={() => setActiveTab(link.id)}
+              className={`py-4 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${safeTab === link.id ? 'border-blue-700 text-slate-950' : 'border-transparent hover:text-slate-900 hover:border-slate-300'}`}>
               {link.label}
             </button>
           ))}
         </nav>
 
-        {/* Zone 3: User + Language + CTA */}
         <div className="flex items-center gap-2 shrink-0">
           <div className="hidden sm:flex flex-col items-end leading-tight px-2">
             <span className="text-xs font-bold text-slate-900 truncate max-w-[120px]">{user.name}</span>
             <span className="text-[10px] text-slate-500">{user.role}</span>
           </div>
-          <button
-            type="button"
-            onClick={logout}
-            className="px-2.5 py-2 text-xs font-bold text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
+          <button type="button" onClick={logout} className="px-2.5 py-2 text-xs font-bold text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer">
             {tr('خروج', 'Logout')}
           </button>
-          <button
-            type="button"
-            onClick={toggleLang}
-            title={tr('تبديل اللغة إلى الإنجليزية', 'Switch language to Arabic')}
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-          >
+          <button type="button" onClick={toggleLang} className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer">
             <Globe className="w-3.5 h-3.5 text-slate-500" />
             <span>{isEn ? 'عربي' : 'EN'}</span>
           </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('preview')}
-            className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              safeTab === 'preview'
-                ? 'bg-blue-700 text-white'
-                : 'bg-slate-900 text-white hover:bg-slate-800'
-            }`}
-          >
+          <button type="button" onClick={() => setActiveTab('preview')} className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${safeTab === 'preview' ? 'bg-blue-700 text-white' : 'bg-slate-900 text-white hover:bg-slate-800'}`}>
             <FileOutput className="w-4 h-4" />
             {tr('معاينة وتصدير', 'Preview & Export')}
           </button>
@@ -593,121 +443,47 @@ export default function App() {
       {/* Mobile Nav Strip */}
       <div className="no-print md:hidden bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-2 overflow-x-auto">
         {navLinks.map((link) => (
-          <button
-            key={link.id}
-            type="button"
-            onClick={() => setActiveTab(link.id)}
-            className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer ${
-              safeTab === link.id ? 'bg-slate-900 text-white' : 'text-slate-600 bg-slate-100'
-            }`}
-          >
+          <button key={link.id} type="button" onClick={() => setActiveTab(link.id)}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-md whitespace-nowrap shrink-0 cursor-pointer ${safeTab === link.id ? 'bg-slate-900 text-white' : 'text-slate-600 bg-slate-100'}`}>
             {link.label}
           </button>
         ))}
       </div>
 
-      {/* Main Workspace Layout: Sidebar + Fluid Main Content */}
       <div className="flex-1 flex min-h-0 relative">
-        {/* Sidebar: Projects Archive */}
-        <aside
-          className={`no-print ${
-            mobileSidebarOpen
-              ? `fixed inset-y-14 ${isEn ? 'left-0' : 'right-0'} z-30 shadow-xl`
-              : 'hidden'
-          } lg:static lg:block w-[264px] shrink-0 bg-white ${
-            isEn ? 'border-r' : 'border-l'
-          } border-slate-200 flex flex-col`}
-        >
+        <aside className={`no-print ${mobileSidebarOpen ? `fixed inset-y-14 ${isEn ? 'left-0' : 'right-0'} z-30 shadow-xl` : 'hidden'} lg:static lg:block w-[264px] shrink-0 bg-white ${isEn ? 'border-r' : 'border-l'} border-slate-200 flex flex-col`}>
           <div className="p-4 border-b border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
                 <FolderOpen className="w-4 h-4 text-slate-500" />
-                <span>
-                  {tr(
-                    `مشاريع أم القيوين (${projects.length})`,
-                    `UAQ Projects (${projects.length})`
-                  )}
-                </span>
+                <span>{tr(`مشاريع أم القيوين (${projects.length})`, `UAQ Projects (${projects.length})`)}</span>
               </div>
-              <button
-                type="button"
-                onClick={handleNewProject}
-                className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-white bg-blue-700 rounded hover:bg-blue-800 transition-colors cursor-pointer whitespace-nowrap"
-              >
+              <button type="button" onClick={handleNewProject} className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-white bg-blue-700 rounded hover:bg-blue-800 transition-colors cursor-pointer whitespace-nowrap">
                 <Plus className="w-3.5 h-3.5" />
                 {tr('جديد', 'New')}
               </button>
             </div>
-
             <div className="relative">
-              <Search
-                className={`w-3.5 h-3.5 text-slate-400 absolute ${
-                  isEn ? 'left-2.5' : 'right-2.5'
-                } top-1/2 -translate-y-1/2`}
-              />
-              <input
-                type="text"
-                value={sidebarSearch}
-                onChange={(e) => setSidebarSearch(e.target.value)}
-                placeholder={tr('بحث باسم المنشأة أو المنطقة...', 'Search facility or area...')}
-                className={`w-full ${
-                  isEn ? 'pl-8 pr-2.5' : 'pr-8 pl-2.5'
-                } py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:bg-white focus:border-blue-600`}
-              />
+              <Search className={`w-3.5 h-3.5 text-slate-400 absolute ${isEn ? 'left-2.5' : 'right-2.5'} top-1/2 -translate-y-1/2`} />
+              <input type="text" value={sidebarSearch} onChange={(e) => setSidebarSearch(e.target.value)} placeholder={tr('بحث باسم المنشأة...', 'Search facility...')} className={`w-full ${isEn ? 'pl-8 pr-2.5' : 'pr-8 pl-2.5'} py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:bg-white focus:border-blue-600`} />
             </div>
           </div>
 
-          {/* Saved Projects List */}
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
             {filteredProjects.map((proj) => {
               const isSelected = proj.id === activeProject.id;
               return (
-                <div
-                  key={proj.id}
-                  onClick={() => {
-                    setActiveProjectId(proj.id);
-                    setMobileSidebarOpen(false);
-                  }}
-                  className={`px-4 py-3 cursor-pointer transition-colors group ${
-                    isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'
-                  }`}
-                >
+                <div key={proj.id} onClick={() => { setActiveProjectId(proj.id); setMobileSidebarOpen(false); }}
+                  className={`px-4 py-3 cursor-pointer transition-colors group ${isSelected ? 'bg-blue-50/70' : 'hover:bg-slate-50'}`}>
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div
-                        className={`text-xs font-bold truncate uppercase ${
-                          isSelected ? 'text-blue-900' : 'text-slate-900'
-                        }`}
-                        dir="ltr"
-                      >
-                        {proj.facilityName || 'UNTITLED'}
-                      </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">
-                        {proj.area || 'UAQ'} · {proj.cameras.length} {tr('كاميرا', 'cams')} ·{' '}
-                        {proj.reportDate}
-                      </div>
+                      <div className={`text-xs font-bold truncate uppercase ${isSelected ? 'text-blue-900' : 'text-slate-900'}`} dir="ltr">{proj.facilityName || 'UNTITLED'}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">{proj.area || 'UAQ'} · {proj.cameras.length} {tr('كاميرا', 'cams')} · {proj.reportDate}</div>
                     </div>
-                    <div
-                      className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0"
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <button
-                        type="button"
-                        onClick={() => handleDuplicateProject(proj)}
-                        title={tr('نسخ المشروع', 'Duplicate project')}
-                        className="p-1 text-slate-400 hover:text-blue-700 cursor-pointer"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
+                    <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" onClick={(e) => e.stopPropagation()}>
+                      <button type="button" onClick={() => handleDuplicateProject(proj)} title={tr('نسخ', 'Duplicate')} className="p-1 text-slate-400 hover:text-blue-700 cursor-pointer"><Copy className="w-3.5 h-3.5" /></button>
                       {projects.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteProject(proj.id)}
-                          title={tr('حذف المشروع', 'Delete project')}
-                          className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        <button type="button" onClick={() => handleDeleteProject(proj.id)} title={tr('حذف', 'Delete')} className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                       )}
                     </div>
                   </div>
@@ -716,146 +492,59 @@ export default function App() {
             })}
           </div>
 
-          {/* Sidebar Footer: JSON Backup */}
           <div className="p-3 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={handleExportProjectJson}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
-            >
-              <Download className="w-3.5 h-3.5" />
-              {tr('حفظ نسخة JSON', 'Export JSON')}
+            <button type="button" onClick={handleExportProjectJson} className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap">
+              <Download className="w-3.5 h-3.5" /> {tr('تصدير JSON', 'Export JSON')}
             </button>
-            <input
-              ref={importJsonRef}
-              type="file"
-              accept="application/json"
-              className="hidden"
-              onChange={handleImportProjectJson}
-            />
-            <button
-              type="button"
-              onClick={() => importJsonRef.current?.click()}
-              className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap"
-            >
-              <Upload className="w-3.5 h-3.5" />
-              {tr('استيراد JSON', 'Import JSON')}
+            <input ref={importJsonRef} type="file" accept="application/json" className="hidden" onChange={handleImportProjectJson} />
+            <button type="button" onClick={() => importJsonRef.current?.click()} className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap">
+              <Upload className="w-3.5 h-3.5" /> {tr('استيراد', 'Import JSON')}
             </button>
           </div>
         </aside>
 
-        {/* Main Fluid Content Viewport */}
         <main className="flex-1 min-w-0 flex flex-col">
-          {/* Active Project Context Bar */}
           <div className="no-print bg-white border-b border-slate-200 px-5 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600 tabular-nums">
               <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
-              <span dir="ltr" className="text-sm font-extrabold text-slate-950 uppercase">
-                {activeProject.facilityName}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span dir="ltr" className="font-mono font-semibold text-slate-700">
-                {activeProject.referenceNo}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{activeProject.area || tr('أم القيوين', 'Umm Al Quwain')}</span>
-              <span aria-hidden="true">·</span>
-              <span>
-                {tr(
-                  `${stats.total} كاميرا (${stats.indoor} داخلي / ${stats.outdoor} خارجي)`,
-                  `${stats.total} Cameras (${stats.indoor} Indoor / ${stats.outdoor} Outdoor)`
-                )}
-              </span>
-              <span aria-hidden="true">·</span>
-              <span>{activeProject.recorders.length} NVR</span>
-              <span aria-hidden="true">·</span>
-              <span className="font-mono font-semibold text-slate-800">{hddSummary.totalTb} TB</span>
+              <span dir="ltr" className="text-sm font-extrabold text-slate-950 uppercase">{activeProject.facilityName}</span>
+              <span>·</span><span dir="ltr" className="font-mono font-semibold text-slate-700">{activeProject.referenceNo}</span>
+              <span>·</span><span>{activeProject.area || tr('أم القيوين', 'Umm Al Quwain')}</span>
+              <span>·</span><span>{tr(`${stats.total} كاميرا (${stats.indoor} داخلي / ${stats.outdoor} خارجي)`, `${stats.total} Cams (${stats.indoor} IN / ${stats.outdoor} OUT)`)}</span>
+              <span>·</span><span>{activeProject.recorders.length} NVR</span>
+              <span>·</span><span className="font-mono font-semibold text-slate-800">{hddSummary.totalTb} TB</span>
             </div>
-
-            {toastMessage && (
-              <div className="text-xs font-semibold text-emerald-700">{toastMessage}</div>
-            )}
+            {toastMessage && <div className="text-xs font-semibold text-emerald-700">{toastMessage}</div>}
           </div>
 
-          {/* Workspace Body */}
           <div className="flex-1 p-5 lg:p-8 max-w-[1320px] w-full mx-auto">
-            {safeTab === 'extract' && (
-              <SmartExtractorPanel onApplyExtracted={handleApplyExtracted} />
-            )}
-
-            {safeTab === 'facility' && (
-              <FacilityFormPanel project={activeProject} onChange={updateActiveProject} />
-            )}
-
-            {safeTab === 'hardware' && (
-              <HardwareInventoryPanel project={activeProject} onChange={updateActiveProject} />
-            )}
-
-            {safeTab === 'drawing' && (
-              <DrawingStudioPanel project={activeProject} onChange={updateActiveProject} />
-            )}
-
+            {safeTab === 'extract' && <SmartExtractorPanel onApplyExtracted={handleApplyExtracted} />}
+            {safeTab === 'facility' && <FacilityFormPanel project={activeProject} onChange={updateActiveProject} />}
+            {safeTab === 'hardware' && <HardwareInventoryPanel project={activeProject} onChange={updateActiveProject} />}
+            {safeTab === 'drawing' && <DrawingStudioPanel project={activeProject} onChange={updateActiveProject} />}
             {safeTab === 'settings' && isAdmin && (
               <CompanySettingsPanel
-                company={company}
-                onChange={setCompany}
-                projectsCount={projects.length}
-                cloudSync={cloudSync}
-                onChangeCloudSync={handleChangeCloudSync}
-                onSyncNow={handleSyncMockCloudNow}
-                onExportZip={handleExportCloudZip}
-                onRestoreZip={handleRestoreCloudZip}
+                company={company} onChange={setCompany} projectsCount={projects.length}
+                cloudSync={cloudSync} onChangeCloudSync={handleChangeCloudSync}
+                onSyncNow={async () => {}} onExportZip={async () => {}} onRestoreZip={async () => {}}
               />
             )}
-
             {safeTab === 'users' && isAdmin && <UserManagementPanel />}
-
-            {safeTab === 'preview' && (
-              <DocumentPreviewHub project={activeProject} company={company} />
-            )}
+            {safeTab === 'preview' && <DocumentPreviewHub project={activeProject} company={company} />}
           </div>
 
-          {/* Quiet Bilingual Footer */}
           <footer className="no-print mt-auto border-t border-slate-200 bg-white px-5 lg:px-8 py-3">
             <div className="max-w-[1320px] mx-auto flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-slate-700">
-                  {tr(
-                    `جميع الحقوق محفوظة © ${new Date().getFullYear()} — ${DEVELOPER_INFO.nameAr}`,
-                    `All Rights Reserved © ${new Date().getFullYear()} — ${DEVELOPER_INFO.nameEn}`
-                  )}
-                </span>
-                <span aria-hidden="true">·</span>
-                <a
-                  href={`mailto:${DEVELOPER_INFO.email}`}
-                  dir="ltr"
-                  className="font-mono hover:text-blue-700 transition-colors"
-                >
-                  {DEVELOPER_INFO.email}
-                </a>
-                <span aria-hidden="true">·</span>
-                <a
-                  href={`tel:${DEVELOPER_INFO.phone}`}
-                  dir="ltr"
-                  className="font-mono tabular-nums hover:text-blue-700 transition-colors"
-                >
-                  {DEVELOPER_INFO.phone}
-                </a>
+                <span className="font-semibold text-slate-700">{tr(`جميع الحقوق محفوظة © ${new Date().getFullYear()} — ${DEVELOPER_INFO.nameAr}`, `All Rights Reserved © ${new Date().getFullYear()} — ${DEVELOPER_INFO.nameEn}`)}</span>
               </div>
-
-              <button
-                type="button"
-                onClick={() => setAboutOpen(true)}
-                className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-blue-700 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-              >
-                <Info className="w-3.5 h-3.5" />
-                {tr('حول البرنامج', 'About Program')}
+              <button type="button" onClick={() => setAboutOpen(true)} className="inline-flex items-center gap-1.5 font-semibold text-slate-700 hover:text-blue-700 transition-colors cursor-pointer whitespace-nowrap shrink-0">
+                <Info className="w-3.5 h-3.5" /> {tr('حول البرنامج', 'About')}
               </button>
             </div>
           </footer>
         </main>
       </div>
-
       <AboutAppModal open={aboutOpen} onClose={() => setAboutOpen(false)} />
     </div>
   );
