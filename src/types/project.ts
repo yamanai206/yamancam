@@ -1,5 +1,3 @@
-export type CameraLocation = 'INDOOR' | 'OUTDOOR';
-
 export type CameraFormType =
   | 'WDR_DOME_4MP'
   | 'WDR_DOME_4MP_VF'
@@ -11,12 +9,15 @@ export type CameraFormType =
   | 'BULLET_COLORVU_4MP'
   | 'DOME_4MP';
 
+export type CameraLocation = 'INDOOR' | 'OUTDOOR';
+export type PlacedSymbolType = CameraFormType | 'SYSTEM';
+
 export interface CameraItem {
   id: string;
   model: string;
   serialNumber: string;
   location: CameraLocation;
-  resolution: string; // e.g. '4MP', '2MP', '5MP', '8MP'
+  resolution: string;
   cameraForm: CameraFormType;
   notes?: string;
 }
@@ -24,7 +25,7 @@ export interface CameraItem {
 export interface RecorderItem {
   id: string;
   type: 'NVR' | 'DVR' | 'VMS';
-  channels: string; // e.g. '16 CH', '32 CH'
+  channels: string;
   model: string;
   serialNumber: string;
 }
@@ -35,21 +36,39 @@ export interface HddItem {
   capacityTb: number;
 }
 
-export interface UpsInfo {
+export interface UpsItem {
+  id: string;
   quantity: number;
   model: string;
   serialNumber: string;
 }
 
-export type PlacedSymbolType = CameraFormType | 'SYSTEM';
+export interface MonitorItem {
+  id: string;
+  quantity: number;
+  size: string; // 22, 24, 32, 45, 50, 55
+}
 
 export interface PlacedCamera {
   id: string;
-  label: string; // e.g. "1", "2", "45" or "SYSTEM"
+  x: number; // 0-100
+  y: number; // 0-100
   type: PlacedSymbolType;
-  x: number; // percentage 0..100
-  y: number; // percentage 0..100
-  rotation: number; // degrees 0..360
+  rotation: number;
+  label: string;
+  model?: string;
+  serialNumber?: string;
+}
+
+export type DrawingLayerKey = 'cameras' | 'walls' | 'openings' | 'texts' | 'notes' | 'background';
+
+export interface LayerVisibility {
+  cameras: boolean;
+  walls: boolean;
+  openings: boolean;
+  texts: boolean;
+  notes: boolean;
+  background: boolean;
 }
 
 export type ArchElementType =
@@ -61,51 +80,40 @@ export type ArchElementType =
   | 'lift'
   | 'parking'
   | 'column'
+  | 'arrow'
   | 'title'
-  | 'label'
-  | 'arrow';
-
-export type DrawingLayerKey =
-  | 'cameras'
-  | 'walls'
-  | 'openings'
-  | 'texts'
-  | 'notes'
-  | 'background';
-
-export type LayerVisibility = Record<DrawingLayerKey, boolean>;
+  | 'label';
 
 export interface ArchElement {
   id: string;
   type: ArchElementType;
-  /** Coordinates in fixed 1000 x 700 CAD vector space */
   x: number;
   y: number;
   x2?: number;
   y2?: number;
   width?: number;
   height?: number;
-  rotation?: number;
   thickness?: number;
+  rotation?: number;
+  color?: string;
   label?: string;
   fontSize?: number;
   fontWeight?: 'normal' | 'bold';
-  color?: string;
   bgColor?: string;
   borderColor?: string;
-  textRole?: 'project_title' | 'camera_note' | 'alert';
   layer?: DrawingLayerKey;
+  textRole?: string;
 }
 
 export interface FloorPlanSheet {
   id: string;
-  floorTitle: string; // e.g. 'GROUND FLOOR', 'FLOOR NO.1', 'ROOF'
-  imageDataUrl: string | null; // base64/object URL of floor plan image
-  imageOpacity?: number; // 0.1..1, default 1
-  drawingDate: string; // e.g. '22/08/2025'
+  floorTitle: string;
   scale: string;
+  drawingDate: string;
+  elements: ArchElement[];
   cameras: PlacedCamera[];
-  elements?: ArchElement[];
+  imageDataUrl?: string | null;
+  imageOpacity?: number;
   layerVisibility?: Partial<LayerVisibility>;
   lockedLayers?: Partial<Record<DrawingLayerKey, boolean>>;
   manualLegendOverrides?: Partial<Record<CameraFormType, number>>;
@@ -129,86 +137,103 @@ export interface ServiceReportData {
   newRecorderComment: string;
 }
 
+export interface ProjectData {
+  id: string;
+  updatedAt: string;
+  facilityName: string;
+  referenceNo: string;
+  reportDate: string;
+  inspectionType: string;
+  licenseOrPlotNo: string;
+  area: string;
+  facilityType: string;
+  facilityTier: 'Basic' | 'Advance';
+  noOfFloors: string;
+  noOfEntrance: string;
+  noOfEmExit: string;
+  noOfLifts: string;
+  basementParking: string;
+  noOfDisplay: string;
+  monitors: MonitorItem[];
+  cameraTechType: string;
+  cameraResolutionOverride: string;
+  cableType: string;
+  properCabling: string;
+  fps: string;
+  recordingDateTo: string;
+  recordingDateFrom: string;
+  recordingDays90: string;
+  cameraHeight: string;
+  rack: string;
+  recordingType: string;
+  brandSystem: string;
+  brandCamera: string;
+  recorderSafeAndClean: string;
+  recorderResolution: string;
+  maintenanceComments: string;
+  lastMaintenanceDate: string;
+  inspectorName: string;
+  inspectorComments: string;
+  inspectionDateTime: string;
+  stickerNumber: string;
+  loginId: string;
+  loginPass: string;
+  approvalStatus: string;
+  cameras: CameraItem[];
+  recorders: RecorderItem[];
+  hdds: HddItem[];
+  ups: UpsItem[];
+  floorPlans: FloorPlanSheet[];
+  serviceReport: ServiceReportData;
+}
+
 export interface CompanySettings {
-  integratorShortName: string; // e.g. 'IFPS'
-  integratorFullEnglishName: string; // e.g. 'INTERNATIONAL FIRE PROTECTION SYSTEM LLC'
-  integratorArabicName: string; // e.g. 'الدولية لأنظمة الحماية و الإطفاء'
-  stampSubtitle: string; // e.g. 'CCTV'
-  stampCode: string; // e.g. '4'
-  logoDataUrl: string | null;
+  integratorShortName: string;
+  integratorFullEnglishName: string;
+  integratorArabicName: string;
+  consultantName: string;
   stampDataUrl: string | null;
+  logoDataUrl: string | null;
   signatureDataUrl: string | null;
+  stampCode: string;
+  stampSubtitle: string;
   showStamp: boolean;
   showSignature: boolean;
-  consultantName: string;
   footerLine1: string;
   footerLine2: string;
   footerLine3: string;
 }
 
-export interface ProjectData {
-  id: string;
-  updatedAt: string;
+export interface ExtractedCamera {
+  model: string;
+  serialNumber: string;
+  location: string;
+  resolution?: string;
+  cameraForm?: string;
+  notes?: string;
+}
 
-  // Header & Reference
-  referenceNo: string; // IFPS-00000248
-  reportDate: string; // 16/11/2026
-  inspectionType: string; // RENEW / NEW / MODIFICATION
-  facilityName: string; // STG BUILDING
-  facilityTier: 'Basic' | 'Advance'; // Technical Details Basic / Advance
-  licenseOrPlotNo: string; // 0250
-  area: string; // AL QARAIN 1
+export interface ExtractedRecorder {
+  type: string;
+  channels: string;
+  model: string;
+  serialNumber: string;
+}
 
-  // Building Specs
-  facilityType: string; // BUILDING
-  noOfFloors: string; // G+5+R
-  noOfEntrance: string; // 1
-  noOfEmExit: string; // 1
-  noOfLifts: string; // 2
-  basementParking: string; // -
+export interface ExtractedHdd {
+  quantity: number;
+  capacityTb: number;
+}
 
-  // System Specs
-  cameraTechType: 'IP' | 'Analog' | 'AHD/SDI/CVI/TVL';
-  noOfDisplay: string; // 2 x 24" INCH
-  cableType: string; // CAT 6
-  properCabling: string; // YES
-  fps: string; // 10
-  cameraResolutionOverride: string; // empty = auto from cameras e.g. "4MP / 2MP"
-  recordingDateTo: string; // 17/11/2026
-  recordingDateFrom: string; // 29/08/2026
-  recordingDays90: string; // YES / NO
-  cameraHeight: string; // 3.20
-  rack: string; // 1X9U
-  recordingType: string; // CONT / MOTION
-  brandSystem: string; // QCAM
-  brandCamera: string; // QCAM
-  recorderSafeAndClean: string; // YES
-  recorderResolution: string; // 1080
+export interface ExtractedUps {
+  quantity: number;
+  model: string;
+  serialNumber: string;
+}
 
-  // Maintenance & Inspection
-  maintenanceComments: string;
-  lastMaintenanceDate: string;
-  inspectorName: string;
-  inspectionDateTime: string;
-  stickerNumber: string;
-  inspectorComments: string;
-
-  // Login & Approval
-  loginId: string;
-  loginPass: string;
-  approvalStatus: 'NONE' | 'APPROVED' | 'NOT_APPROVED';
-
-  // Hardware Inventory
-  cameras: CameraItem[];
-  recorders: RecorderItem[];
-  hdds: HddItem[];
-  ups: UpsInfo;
-
-  // Service Report
-  serviceReport: ServiceReportData;
-
-  // Architectural Floor Plans
-  floorPlans: FloorPlanSheet[];
+export interface ExtractedMonitor {
+  quantity: number;
+  size: string;
 }
 
 export interface ExtractedPayload {
@@ -240,28 +265,9 @@ export interface ExtractedPayload {
   maintenanceComments?: string;
   lastMaintenanceDate?: string;
   recorderResolution?: string;
-  cameras?: Array<{
-    model?: string;
-    serialNumber?: string;
-    location?: string;
-    resolution?: string;
-    cameraForm?: string;
-    notes?: string;
-  }>;
-  recorders?: Array<{
-    type?: string;
-    channels?: string;
-    model?: string;
-    serialNumber?: string;
-  }>;
-  hdds?: Array<{
-    quantity?: number;
-    capacityTb?: number;
-  }>;
-  ups?: {
-    quantity?: number;
-    model?: string;
-    serialNumber?: string;
-  };
-  extractionNotes?: string;
+  cameras?: ExtractedCamera[];
+  recorders?: ExtractedRecorder[];
+  hdds?: ExtractedHdd[];
+  ups?: ExtractedUps[];
+  monitors?: ExtractedMonitor[];
 }

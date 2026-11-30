@@ -10,6 +10,14 @@ export interface CameraStats {
   duplicateSerials: Set<string>;
 }
 
+export function roundHddCapacity(rawTb: number): number {
+  if (!rawTb || rawTb <= 0) return 0;
+  const standardCapacities = [1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32, 36, 40];
+  return standardCapacities.reduce((prev, curr) => 
+    Math.abs(curr - rawTb) < Math.abs(prev - rawTb) ? curr : prev
+  );
+}
+
 export function computeCameraStats(cameras: CameraItem[]): CameraStats {
   let indoor = 0;
   let outdoor = 0;
@@ -20,11 +28,9 @@ export function computeCameraStats(cameras: CameraItem[]): CameraStats {
     if (cam.location === 'OUTDOOR') outdoor++;
     else indoor++;
 
-    // حماية ضد القيم الفارغة
     const resKey = (cam.resolution || '4MP').trim().toUpperCase().replace(/\s+/g, '');
     resCounts.set(resKey, (resCounts.get(resKey) || 0) + 1);
 
-    // حماية ضد الرقم التسلسلي الفارغ (هنا كان سبب المشكلة)
     const sn = (cam.serialNumber || '').trim().toUpperCase();
     if (sn) {
       serialSeen.set(sn, (serialSeen.get(sn) || 0) + 1);
@@ -42,17 +48,13 @@ export function computeCameraStats(cameras: CameraItem[]): CameraStats {
     return numB - numA;
   });
 
-  const resolutionSummarySlash =
-    sortedRes.length > 0 ? sortedRes.map(([res]) => res).join(' / ') : '-';
+  const resolutionSummarySlash = sortedRes.length > 0 ? sortedRes.map(([res]) => res).join(' / ') : '-';
 
-  const resolutionBreakdownLine =
-    sortedRes.length > 0
-      ? sortedRes
-          .map(([res, count]) => {
+  const resolutionBreakdownLine = sortedRes.length > 0
+      ? sortedRes.map(([res, count]) => {
             const spacedRes = res.replace(/^(\d+(?:\.\d+)?)(MP)$/i, '$1 MP');
             return `${count} CAMERA ${spacedRes}`;
-          })
-          .join(' - ')
+          }).join(' - ')
       : '0 CAMERA';
 
   return {
@@ -118,36 +120,23 @@ export function computeRecordingDays(fromStr: string, toStr: string): number | n
 }
 
 export function parseBulkCameraText(rawText: string): CameraItem[] {
-  const lines = rawText
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
-
+  const lines = rawText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const items: CameraItem[] = [];
   const now = Date.now();
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
-    const tokens = line
-      .split(/\t|,|;|\s{2,}/)
-      .map((t) => t.trim())
-      .filter(Boolean);
-
+    const tokens = line.split(/\t|,|;|\s{2,}/).map((t) => t.trim()).filter(Boolean);
     const parts = tokens.length >= 2 ? tokens : line.split(/\s+/).filter(Boolean);
     if (parts.length === 0) continue;
 
-    if (/^(no\.?|#|model|serial|s\/n|sn)/i.test(parts[0]) && parts.length <= 4 && /serial|model/i.test(line)) {
-      continue;
-    }
+    if (/^(no\.?|#|model|serial|s\/n|sn)/i.test(parts[0]) && parts.length <= 4 && /serial|model/i.test(line)) continue;
 
     let idxOffset = 0;
-    if (/^\d+\.?$/.test(parts[0]) && parts.length >= 2) {
-      idxOffset = 1;
-    }
+    if (/^\d+\.?$/.test(parts[0]) && parts.length >= 2) idxOffset = 1;
 
     const model = parts[idxOffset] || '';
     const serialNumber = parts[idxOffset + 1] || '';
-
     if (!model && !serialNumber) continue;
 
     const inferred = inferCameraSpecsFromModel(model || '');
@@ -170,7 +159,6 @@ export function parseBulkCameraText(rawText: string): CameraItem[] {
       cameraForm: inferred.cameraForm,
     });
   }
-
   return items;
 }
 
@@ -182,11 +170,7 @@ export function getDisplayResolution(project: ProjectData, stats: CameraStats): 
 }
 
 export function sanitizeFilename(name: string): string {
-  return (name || 'PROJECT')
-    .trim()
-    .replace(/[^a-zA-Z0-9\u0600-\u06FF_-]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .toUpperCase();
+  return (name || 'PROJECT').trim().replace(/[^a-zA-Z0-9\u0600-\u06FF_-]+/g, '_').replace(/^_+|_+$/g, '').toUpperCase();
 }
 
 export function estimate90DayStorageTb(project: ProjectData): number {
@@ -203,10 +187,8 @@ export function estimate90DayStorageTb(project: ProjectData): number {
     else if (mp <= 4) baseGbPerDay = 13.5;
     else if (mp <= 6) baseGbPerDay = 17.5;
     else baseGbPerDay = 24.0;
-
     totalGbPerDay += baseGbPerDay * fpsFactor * motionFactor;
   }
-
   const requiredTb = (totalGbPerDay * 90) / 930;
   return Number(requiredTb.toFixed(1));
 }
@@ -236,45 +218,23 @@ export function evaluateCivilDefenseCompliance(project: ProjectData): CivilDefen
 
   const totalCameras = project.cameras?.length || 0;
   const duplicateSerialCount = stats.duplicateSerials.size;
-  const camerasComplete =
-    totalCameras > 0 && completeCamerasCount === totalCameras && duplicateSerialCount === 0;
-
-  const storageSufficient =
-    totalCameras > 0 && installedTb > 0 && installedTb >= required90Tb;
+  const camerasComplete = totalCameras > 0 && completeCamerasCount === totalCameras && duplicateSerialCount === 0;
+  const storageSufficient = totalCameras > 0 && installedTb > 0 && installedTb >= required90Tb;
 
   const reasons: string[] = [];
-  if (totalCameras === 0) {
-    reasons.push('لم يتم إضافة كاميرات للمشروع بعد');
-  } else {
-    if (completeCamerasCount < totalCameras) {
-      reasons.push(`توجد ${totalCameras - completeCamerasCount} كاميرا بياناتها غير مكتملة (الموديل أو الرقم التسلسلي)`);
-    }
-    if (duplicateSerialCount > 0) {
-      reasons.push(`يوجد ${duplicateSerialCount} رقم تسلسلي مكرر في قائمة الكاميرات`);
-    }
+  if (totalCameras === 0) reasons.push('لم يتم إضافة كاميرات للمشروع بعد');
+  else {
+    if (completeCamerasCount < totalCameras) reasons.push(`توجد ${totalCameras - completeCamerasCount} كاميرا بياناتها غير مكتملة`);
+    if (duplicateSerialCount > 0) reasons.push(`يوجد ${duplicateSerialCount} رقم تسلسلي مكرر في قائمة الكاميرات`);
   }
-
   if (totalCameras > 0) {
-    if (installedTb <= 0) {
-      reasons.push('لم يتم تحديد أقراص التخزين (HDD)');
-    } else if (installedTb < required90Tb) {
-      reasons.push(`السعة المركبة (${installedTb} TB) أقل من المطلوب لـ 90 يوماً (${required90Tb} TB)`);
-    }
+    if (installedTb <= 0) reasons.push('لم يتم تحديد أقراص التخزين (HDD)');
+    else if (installedTb < required90Tb) reasons.push(`السعة المركبة (${installedTb} TB) أقل من المطلوب لـ 90 يوماً (${required90Tb} TB)`);
   }
 
   const isCompliant = camerasComplete && storageSufficient;
-
   return {
-    isCompliant,
-    statusLabel: isCompliant ? 'مطابق' : 'غير مطابق',
-    camerasComplete,
-    completeCamerasCount,
-    totalCameras,
-    duplicateSerialCount,
-    storageSufficient,
-    installedTb,
-    required90Tb,
-    reasons,
+    isCompliant, statusLabel: isCompliant ? 'مطابق' : 'غير مطابق', camerasComplete, completeCamerasCount, totalCameras, duplicateSerialCount, storageSufficient, installedTb, required90Tb, reasons,
   };
 }
 
@@ -313,357 +273,124 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
   const required90Tb = estimate90DayStorageTb(project);
   const installedTb = hddSummary.totalTb;
   const recordedDays = computeRecordingDays(project.recordingDateFrom || '', project.recordingDateTo || '');
-
   const checks: ComplianceCheckItem[] = [];
 
-  // 1. Cameras completeness & duplicate serial check
-  const incompleteCameras = (project.cameras || []).filter(
-    (c) => !(c.model || '').trim() || !(c.serialNumber || '').trim()
-  ).length;
-
+  // 1. Cameras
+  const incompleteCameras = (project.cameras || []).filter((c) => !(c.model || '').trim() || !(c.serialNumber || '').trim()).length;
   if (stats.total === 0) {
-    checks.push({
-      id: 'cameras-list',
-      category: 'الكاميرات',
-      title: 'قائمة الكاميرات والأرقام التسلسلية',
-      status: 'critical',
-      detail: 'لم يتم إدخال أي كاميرا في المشروع حتى الآن.',
-      requirement: 'يجب توثيق جميع الكاميرات مع الموديل والرقم التسلسلي الفريد لكل كاميرا.',
-    });
+    checks.push({ id: 'cameras-list', category: 'الكاميرات', title: 'قائمة الكاميرات', status: 'critical', detail: 'لم يتم إدخال أي كاميرا.', requirement: 'توثيق جميع الكاميرات.' });
   } else if (incompleteCameras > 0 || stats.duplicateSerials.size > 0) {
-    const msgs: string[] = [];
-    if (incompleteCameras > 0) msgs.push(`${incompleteCameras} كاميرا بدون موديل أو رقم تسلسلي`);
-    if (stats.duplicateSerials.size > 0) msgs.push(`${stats.duplicateSerials.size} رقم تسلسلي مكرر`);
-    checks.push({
-      id: 'cameras-list',
-      category: 'الكاميرات',
-      title: 'قائمة الكاميرات والأرقام التسلسلية',
-      status: 'critical',
-      detail: `نقص أو تكرار في بيانات الكاميرات: ${msgs.join('، ')}.`,
-      requirement: 'يجب أن تحتوي كل كاميرا على موديل ورقم تسلسلي فريد بدون تكرار.',
-    });
+    checks.push({ id: 'cameras-list', category: 'الكاميرات', title: 'قائمة الكاميرات', status: 'critical', detail: 'نقص أو تكرار في بيانات الكاميرات.', requirement: 'موديل ورقم تسلسلي فريد.' });
   } else {
-    checks.push({
-      id: 'cameras-list',
-      category: 'الكاميرات',
-      title: 'قائمة الكاميرات والأرقام التسلسلية',
-      status: 'pass',
-      detail: `جميع الكاميرات (${stats.total}/${stats.total}) مكتملة الموديل والرقم التسلسلي بدون تكرار.`,
-      requirement: 'توثيق كامل للموديل والرقم التسلسلي الفريد.',
-    });
+    checks.push({ id: 'cameras-list', category: 'الكاميرات', title: 'قائمة الكاميرات', status: 'pass', detail: 'مكتملة بدون تكرار.', requirement: 'توثيق كامل.' });
   }
 
-  // 2. Camera minimum resolution & FPS check
+  // 2. Camera Quality
   const lowResCameras = (project.cameras || []).filter((c) => (parseFloat(c.resolution || '0') || 0) < 2).length;
   const fpsVal = parseFloat(project.fps || '0') || 0;
   if (lowResCameras > 0) {
-    checks.push({
-      id: 'camera-quality',
-      category: 'الكاميرات',
-      title: 'دقة الكاميرات ومعدل الإطارات (FPS)',
-      status: 'critical',
-      detail: `توجد ${lowResCameras} كاميرا بدقة أقل من 2MP.`,
-      requirement: 'الحد الأدنى المعتمد لدقة الكاميرات هو 2MP (1080p) ومعدل 10 FPS على الأقل.',
-    });
+    checks.push({ id: 'camera-quality', category: 'الكاميرات', title: 'الدقة و FPS', status: 'critical', detail: `${lowResCameras} كاميرا أقل من 2MP.`, requirement: '2MP و 10 FPS.' });
   } else if (fpsVal < 10) {
-    checks.push({
-      id: 'camera-quality',
-      category: 'الكاميرات',
-      title: 'دقة الكاميرات ومعدل الإطارات (FPS)',
-      status: 'warning',
-      detail: `معدل اللقطات الحالي (${project.fps || '0'} FPS) أقل من المعدل القياسي الموصى به (10 FPS).`,
-      requirement: 'يوصى بضبط معدل الإطارات على 10 FPS أو أعلى لضمان وضوح الحركة.',
-    });
+    checks.push({ id: 'camera-quality', category: 'الكاميرات', title: 'الدقة و FPS', status: 'warning', detail: `FPS ${fpsVal} أقل من 10.`, requirement: '10 FPS.' });
   } else {
-    checks.push({
-      id: 'camera-quality',
-      category: 'الكاميرات',
-      title: 'دقة الكاميرات ومعدل الإطارات (FPS)',
-      status: 'pass',
-      detail: `دقة الكاميرات (${stats.resolutionSummarySlash}) ومعدل ${fpsVal} FPS مطابقة للمعايير.`,
-      requirement: 'دقة 2MP فأعلى ومعدل 10 FPS فأعلى.',
-    });
+    checks.push({ id: 'camera-quality', category: 'الكاميرات', title: 'الدقة و FPS', status: 'pass', detail: 'مطابقة للمعايير.', requirement: '2MP و 10 FPS.' });
   }
 
-  // 3. Recorder channel capacity & serial completeness
-  const totalRecorderChannels = (project.recorders || []).reduce(
-    (sum, r) => sum + parseChannelCount(r.channels || ''),
-    0
-  );
-  const incompleteRecorders = (project.recorders || []).filter(
-    (r) => !(r.model || '').trim() || !(r.serialNumber || '').trim()
-  ).length;
-
+  // 3. Recorder
+  const totalRecorderChannels = (project.recorders || []).reduce((sum, r) => sum + parseChannelCount(r.channels || ''), 0);
+  const incompleteRecorders = (project.recorders || []).filter((r) => !(r.model || '').trim() || !(r.serialNumber || '').trim()).length;
   if (!project.recorders || project.recorders.length === 0) {
-    checks.push({
-      id: 'recorder-capacity',
-      category: 'أجهزة التسجيل',
-      title: 'أجهزة التسجيل (NVR/DVR) وسعة القنوات',
-      status: 'critical',
-      detail: 'لا يوجد أي جهاز تسجيل مسجل في المشروع.',
-      requirement: 'يجب توفر جهاز تسجيل بسعة قنوات تغطي إجمالي عدد الكاميرات مع رقم تسلسلي موثق.',
-    });
+    checks.push({ id: 'recorder-capacity', category: 'أجهزة التسجيل', title: 'سعة القنوات', status: 'critical', detail: 'لا يوجد جهاز تسجيل.', requirement: 'جهاز تسجيل بسعة كافية.' });
   } else if (totalRecorderChannels < stats.total) {
-    checks.push({
-      id: 'recorder-capacity',
-      category: 'أجهزة التسجيل',
-      title: 'أجهزة التسجيل (NVR/DVR) وسعة القنوات',
-      status: 'critical',
-      detail: `إجمالي قنوات التسجيل (${totalRecorderChannels} CH) أقل من عدد الكاميرات (${stats.total}).`,
-      requirement: 'يجب أن يكون مجموع قنوات أجهزة التسجيل أكبر من أو يساوي عدد الكاميرات.',
-    });
+    checks.push({ id: 'recorder-capacity', category: 'أجهزة التسجيل', title: 'سعة القنوات', status: 'critical', detail: `القنوات ${totalRecorderChannels} أقل من الكاميرات ${stats.total}.`, requirement: 'قنوات >= كاميرات.' });
   } else if (incompleteRecorders > 0) {
-    checks.push({
-      id: 'recorder-capacity',
-      category: 'أجهزة التسجيل',
-      title: 'أجهزة التسجيل (NVR/DVR) وسعة القنوات',
-      status: 'critical',
-      detail: `يوجد ${incompleteRecorders} جهاز تسجيل بدون موديل أو رقم تسلسلي (S/N).`,
-      requirement: 'إلزامي إدراج موديل والرقم التسلسلي لكل NVR/DVR في القائمة التقنية.',
-    });
+    checks.push({ id: 'recorder-capacity', category: 'أجهزة التسجيل', title: 'سعة القنوات', status: 'critical', detail: 'بيانات NVR غير مكتملة.', requirement: 'موديل وسيريال.' });
   } else {
-    checks.push({
-      id: 'recorder-capacity',
-      category: 'أجهزة التسجيل',
-      title: 'أجهزة التسجيل (NVR/DVR) وسعة القنوات',
-      status: 'pass',
-      detail: `${project.recorders.length} جهاز تسجيل بإجمالي ${totalRecorderChannels} قناة تغطي ${stats.total} كاميرا مع أرقام تسلسلية مكتملة.`,
-      requirement: 'سعة قنوات كافية وتوثيق كامل للأرقام التسلسلية.',
-    });
+    checks.push({ id: 'recorder-capacity', category: 'أجهزة التسجيل', title: 'سعة القنوات', status: 'pass', detail: 'مكتمل.', requirement: 'سعة وتوثيق.' });
   }
 
-  // 4. 90-Day HDD Storage Capacity
+  // 4. Storage
   if (installedTb <= 0) {
-    checks.push({
-      id: 'storage-90',
-      category: 'التخزين 90 يوم',
-      title: 'سعة أقراص التخزين المطلوبة لـ 90 يوماً',
-      status: 'critical',
-      detail: 'لم يتم إدخال أي أقراص تخزين (HDD).',
-      requirement: 'يجب توفر سعة تخزين تكفي لحفظ تسجيلات جميع الكاميرات لمدة 90 يوماً متواصلة.',
-    });
+    checks.push({ id: 'storage-90', category: 'التخزين', title: 'سعة 90 يوماً', status: 'critical', detail: 'لا يوجد HDD.', requirement: 'سعة لـ 90 يوماً.' });
   } else if (stats.total > 0 && installedTb < required90Tb) {
-    const deficit = Number((required90Tb - installedTb).toFixed(1));
-    checks.push({
-      id: 'storage-90',
-      category: 'التخزين 90 يوم',
-      title: 'سعة أقراص التخزين المطلوبة لـ 90 يوماً',
-      status: 'critical',
-      detail: `السعة المركبة (${installedTb} TB) أقل من المقدّر المطلوب (${required90Tb} TB) بعجز ${deficit} TB.`,
-      requirement: 'معيار أم القيوين يلزم بالاحتفاظ بـ 90 يوم تسجيل كامل دون انقطاع.',
-    });
+    checks.push({ id: 'storage-90', category: 'التخزين', title: 'سعة 90 يوماً', status: 'critical', detail: `المركب ${installedTb}TB أقل من المطلوب ${required90Tb}TB.`, requirement: 'سعة كافية.' });
   } else {
-    checks.push({
-      id: 'storage-90',
-      category: 'التخزين 90 يوم',
-      title: 'سعة أقراص التخزين المطلوبة لـ 90 يوماً',
-      status: 'pass',
-      detail: `السعة المركبة (${installedTb} TB) تغطي السعة المقدرة لـ 90 يوماً (${required90Tb} TB).`,
-      requirement: 'سعة HDD كافية لتسجيل 90 يوماً متواصلة.',
-    });
+    checks.push({ id: 'storage-90', category: 'التخزين', title: 'سعة 90 يوماً', status: 'pass', detail: 'السعة كافية.', requirement: 'سعة كافية.' });
   }
 
-  // 5. Continuous Recording Mode & 90-Day Recording Dates
+  // 5. Log
   const isCont = (project.recordingType || '').toUpperCase() === 'CONT';
   if (project.recordingDays90 !== 'YES') {
-    checks.push({
-      id: 'recording-log',
-      category: 'التخزين 90 يوم',
-      title: 'سجل تواريخ التسجيل ونوع التسجيل (CONT)',
-      status: 'critical',
-      detail: 'حقل أيام التسجيل 90 مضبوط على NO.',
-      requirement: 'يجب تفعيل التسجيل المستمر (CONT) وإثبات توفر سجل 90 يوماً في تقرير التفتيش.',
-    });
+    checks.push({ id: 'recording-log', category: 'التخزين', title: 'سجل التسجيل', status: 'critical', detail: 'أيام التسجيل 90 = NO.', requirement: 'تسجيل مستمر 90 يوماً.' });
   } else if (recordedDays === null) {
-    checks.push({
-      id: 'recording-log',
-      category: 'التخزين 90 يوم',
-      title: 'سجل تواريخ التسجيل ونوع التسجيل (CONT)',
-      status: 'warning',
-      detail: 'تواريخ بداية ونهاية التسجيل غير مكتملة أو بصيغة غير قياسية (DD/MM/YYYY).',
-      requirement: 'إدراج أقدم وأحدث تاريخ تسجيل ظاهر على جهاز الـ NVR.',
-    });
+    checks.push({ id: 'recording-log', category: 'التخزين', title: 'سجل التسجيل', status: 'warning', detail: 'التواريخ غير مكتملة.', requirement: 'تواريخ صحيحة.' });
   } else if (recordedDays < 80) {
-    checks.push({
-      id: 'recording-log',
-      category: 'التخزين 90 يوم',
-      title: 'سجل تواريخ التسجيل ونوع التسجيل (CONT)',
-      status: 'warning',
-      detail: `المدة بين تواريخ التسجيل المدخلة هي ${recordedDays} يوماً فقط (أقل من 90 يوماً).`,
-      requirement: 'يفضل أن تغطي فترة التسجيل الفعلية 90 يوماً عند التجديد.',
-    });
+    checks.push({ id: 'recording-log', category: 'التخزين', title: 'سجل التسجيل', status: 'warning', detail: `المدة ${recordedDays} يوم فقط.`, requirement: '90 يوماً.' });
   } else if (!isCont) {
-    checks.push({
-      id: 'recording-log',
-      category: 'التخزين 90 يوم',
-      title: 'سجل تواريخ التسجيل ونوع التسجيل (CONT)',
-      status: 'warning',
-      detail: `نوع التسجيل مضبوط على (${project.recordingType}) بدلاً من التسجيل المستمر (CONT).`,
-      requirement: 'معايير التفتيش تفضل التسجيل المستمر (CONT) على مدار الساعة.',
-    });
+    checks.push({ id: 'recording-log', category: 'التخزين', title: 'سجل التسجيل', status: 'warning', detail: 'التسجيل ليس CONT.', requirement: 'CONT.' });
   } else {
-    checks.push({
-      id: 'recording-log',
-      category: 'التخزين 90 يوم',
-      title: 'سجل تواريخ التسجيل ونوع التسجيل (CONT)',
-      status: 'pass',
-      detail: `التسجيل مستمر (CONT) وفترة التواريخ المسجلة ${recordedDays} يوماً (${project.recordingDateFrom} → ${project.recordingDateTo}).`,
-      requirement: 'تسجيل مستمر وتواريخ موثقة في التقرير.',
-    });
+    checks.push({ id: 'recording-log', category: 'التخزين', title: 'سجل التسجيل', status: 'pass', detail: 'مكتمل.', requirement: 'تسجيل مستمر.' });
   }
 
-  // 6. UPS Backup Power Requirement
+  // 6. UPS
   const hasUps = project.ups && project.ups.length > 0 && project.ups.some(u => u.quantity > 0);
   const incompleteUps = project.ups && project.ups.some(u => !(u.model || '').trim() || !(u.serialNumber || '').trim());
-
   if (!hasUps) {
-    checks.push({
-      id: 'ups-backup',
-      category: 'UPS والطاقة',
-      title: 'البطارية الاحتياطية (UPS)',
-      status: 'critical',
-      detail: 'لم يتم توفير وحدة UPS للنظام (العدد = 0).',
-      requirement: 'إلزامي توفر بطارية احتياطية UPS لضمان استمرار عمل الكاميرات وجهاز التسجيل عند انقطاع الكهرباء.',
-    });
+    checks.push({ id: 'ups-backup', category: 'UPS', title: 'البطارية الاحتياطية', status: 'critical', detail: 'لا يوجد UPS.', requirement: 'توفير UPS.' });
   } else if (incompleteUps) {
-    checks.push({
-      id: 'ups-backup',
-      category: 'UPS والطاقة',
-      title: 'البطارية الاحتياطية (UPS)',
-      status: 'warning',
-      detail: 'بيانات الموديل أو الرقم التسلسلي (S/N) لجهاز UPS غير مكتملة في القائمة التقنية.',
-      requirement: 'توثيق موديل UPS والرقم التسلسلي في الصفحة الثانية من القائمة التقنية.',
-    });
+    checks.push({ id: 'ups-backup', category: 'UPS', title: 'البطارية الاحتياطية', status: 'warning', detail: 'بيانات UPS غير مكتملة.', requirement: 'موديل وسيريال.' });
   } else {
-    const totalUps = project.ups.reduce((sum, u) => sum + (u.quantity || 0), 0);
-    checks.push({
-      id: 'ups-backup',
-      category: 'UPS والطاقة',
-      title: 'البطارية الاحتياطية (UPS)',
-      status: 'pass',
-      detail: `متوفر ${totalUps} وحدة UPS.`,
-      requirement: 'توفر UPS مع موديل ورقم تسلسلي موثق.',
-    });
+    checks.push({ id: 'ups-backup', category: 'UPS', title: 'البطارية الاحتياطية', status: 'pass', detail: 'مكتمل.', requirement: 'توثيق كامل.' });
   }
 
-  // 7. Cabling, Rack & Recorder Safety
+  // 7. Infra
   const infraIssues: string[] = [];
-  if (project.properCabling !== 'YES') infraIssues.push('حالة التوصيلات غير مطابقة (NO)');
-  if (project.recorderSafeAndClean !== 'YES') infraIssues.push('حالة أجهزة التسجيل غير آمنة/نظيفة (NO)');
+  if (project.properCabling !== 'YES') infraIssues.push('توصيلات غير مطابقة');
+  if (project.recorderSafeAndClean !== 'YES') infraIssues.push('أجهزة التسجيل غير آمنة');
   if (!(project.cableType || '').trim()) infraIssues.push('نوع التمديد غير محدد');
-  if (!(project.rack || '').trim()) infraIssues.push('حجم الخزانة الشبكية (Rack) غير محدد');
-  if (!(project.noOfDisplay || '').trim()) infraIssues.push('شاشة العرض غير محددة');
+  if (!(project.rack || '').trim()) infraIssues.push('Rack غير محدد');
+  if (!(project.noOfDisplay || '').trim() && (!project.monitors || project.monitors.length === 0)) infraIssues.push('شاشة العرض غير محددة');
 
   if (infraIssues.length > 0) {
-    checks.push({
-      id: 'infra-cabling',
-      category: 'البنية التحتية',
-      title: 'التمديدات، الخزانة (Rack)، وشاشة العرض',
-      status: project.properCabling !== 'YES' || project.recorderSafeAndClean !== 'YES' ? 'critical' : 'warning',
-      detail: infraIssues.join(' · '),
-      requirement: 'حماية أجهزة التسجيل داخل Rack مغلق وتمديدات سليمة (CAT 6) وشاشة عرض.',
-    });
+    checks.push({ id: 'infra-cabling', category: 'البنية التحتية', title: 'التمديدات والشاشة', status: project.properCabling !== 'YES' || project.recorderSafeAndClean !== 'YES' ? 'critical' : 'warning', detail: infraIssues.join(' · '), requirement: 'بنية تحتية سليمة.' });
   } else {
-    checks.push({
-      id: 'infra-cabling',
-      category: 'البنية التحتية',
-      title: 'التمديدات، الخزانة (Rack)، وشاشة العرض',
-      status: 'pass',
-      detail: `التمديدات (${project.cableType}) والخزانة (${project.rack}) والشاشة (${project.noOfDisplay}) بحالة سليمة وآمنة.`,
-      requirement: 'تمديدات سليمة وخزانة آمنة وشاشة عرض.',
-    });
+    checks.push({ id: 'infra-cabling', category: 'البنية التحتية', title: 'التمديدات والشاشة', status: 'pass', detail: 'سليمة.', requirement: 'سليمة.' });
   }
 
-  // 8. Outdoor & Entrance / Lift Coverage Check
+  // 8. Coverage
   const entrances = parseInt(project.noOfEntrance || '0', 10) || 0;
   const lifts = parseInt(project.noOfLifts || '0', 10) || 0;
   const coverageWarnings: string[] = [];
-  if (entrances > 0 && stats.outdoor === 0) {
-    coverageWarnings.push(`المبنى يحتوي على ${entrances} مدخل ولا توجد كاميرات خارجية (Outdoor) مسجلة`);
-  }
-  if (lifts > 0 && stats.indoor < lifts) {
-    coverageWarnings.push(`عدد الكاميرات الداخلية (${stats.indoor}) أقل من عدد المصاعد (${lifts})`);
-  }
+  if (entrances > 0 && stats.outdoor === 0) coverageWarnings.push('لا توجد كاميرات خارجية');
+  if (lifts > 0 && stats.indoor < lifts) coverageWarnings.push('كاميرات داخلية أقل من المصاعد');
   if (coverageWarnings.length > 0) {
-    checks.push({
-      id: 'coverage-check',
-      category: 'التغطية الأمنية',
-      title: 'تغطية المداخل والمحيط الخارجي والمصاعد',
-      status: 'warning',
-      detail: coverageWarnings.join(' · '),
-      requirement: 'تغطية جميع المداخل ومحيط المبنى الخارجي والمصاعد ومخارج الطوارئ.',
-    });
+    checks.push({ id: 'coverage-check', category: 'التغطية', title: 'تغطية المداخل', status: 'warning', detail: coverageWarnings.join(' · '), requirement: 'تغطية شاملة.' });
   } else {
-    checks.push({
-      id: 'coverage-check',
-      category: 'التغطية الأمنية',
-      title: 'تغطية المداخل والمحيط الخارجي والمصاعد',
-      status: 'pass',
-      detail: `توزيع متوازن (${stats.indoor} داخلي و ${stats.outdoor} خارجي) متناسب مع المداخل (${project.noOfEntrance || '-'}) والمصاعد (${project.noOfLifts || '-'}).`,
-      requirement: 'تغطية المداخل والمخارج والمصاعد.',
-    });
+    checks.push({ id: 'coverage-check', category: 'التغطية', title: 'تغطية المداخل', status: 'pass', detail: 'متوازن.', requirement: 'تغطية شاملة.' });
   }
 
-  // 9. Floor Plan Drawing Parity vs Camera List
-  const placedDrawingCameras = (project.floorPlans || []).reduce(
-    (sum, sheet) => sum + sheet.cameras.filter((c) => c.type !== 'SYSTEM').length,
-    0
-  );
+  // 9. Drawings
+  const placedDrawingCameras = (project.floorPlans || []).reduce((sum, sheet) => sum + sheet.cameras.filter((c) => c.type !== 'SYSTEM').length, 0);
   if (!project.floorPlans || project.floorPlans.length === 0 || placedDrawingCameras === 0) {
-    checks.push({
-      id: 'drawing-parity',
-      category: 'المخططات',
-      title: 'تطابق المخططات الهندسية مع قائمة الكاميرات',
-      status: 'warning',
-      detail: 'لم يتم توزيع الكاميرات على مخططات الطوابق بعد.',
-      requirement: 'يجب أن يطابق عدد الكاميرات المرسومة في المخططات إجمالي القائمة التقنية.',
-    });
+    checks.push({ id: 'drawing-parity', category: 'المخططات', title: 'تطابق المخططات', status: 'warning', detail: 'لم يتم التوزيع.', requirement: 'تطابق تام.' });
   } else if (placedDrawingCameras !== stats.total) {
-    checks.push({
-      id: 'drawing-parity',
-      category: 'المخططات',
-      title: 'تطابق المخططات الهندسية مع قائمة الكاميرات',
-      status: 'warning',
-      detail: `عدد الكاميرات على المخططات (${placedDrawingCameras}) لا يطابق القائمة التقنية (${stats.total}) — فرق ${Math.abs(stats.total - placedDrawingCameras)} كاميرا.`,
-      requirement: 'تطابق عدد الكاميرات المرسومة في المخططات الهندسية مع تقرير التفتيش والقائمة التقنية.',
-    });
+    checks.push({ id: 'drawing-parity', category: 'المخططات', title: 'تطابق المخططات', status: 'warning', detail: `المخططات ${placedDrawingCameras} لا تطابق القائمة ${stats.total}.`, requirement: 'تطابق تام.' });
   } else {
-    checks.push({
-      id: 'drawing-parity',
-      category: 'المخططات',
-      title: 'تطابق المخططات الهندسية مع قائمة الكاميرات',
-      status: 'pass',
-      detail: `تطابق كامل: ${placedDrawingCameras} كاميرا موزعة على ${project.floorPlans.length} مخطط طابق.`,
-      requirement: 'تطابق تام بين المخططات والقائمة التقنية.',
-    });
+    checks.push({ id: 'drawing-parity', category: 'المخططات', title: 'تطابق المخططات', status: 'pass', detail: 'تطابق كامل.', requirement: 'تطابق تام.' });
   }
 
-  // 10. Mandatory Report Identifiers & Login Data
+  // 10. Meta
   const missingMeta: string[] = [];
   if (!(project.facilityName || '').trim()) missingMeta.push('اسم المنشأة');
-  if (!(project.licenseOrPlotNo || '').trim()) missingMeta.push('رقم الرخصة / مخطط الأرض');
+  if (!(project.licenseOrPlotNo || '').trim()) missingMeta.push('رقم الرخصة');
   if (!(project.area || '').trim()) missingMeta.push('المنطقة');
-  if (!(project.stickerNumber || '').trim()) missingMeta.push('رقم الملصق / اللوحة (Sticker)');
-  if (!(project.loginId || '').trim() || !(project.loginPass || '').trim()) missingMeta.push('بيانات الدخول (ID / PASS)');
+  if (!(project.stickerNumber || '').trim()) missingMeta.push('رقم اللوحة');
+  if (!(project.loginId || '').trim() || !(project.loginPass || '').trim()) missingMeta.push('بيانات الدخول');
 
   if (missingMeta.length > 0) {
-    checks.push({
-      id: 'report-metadata',
-      category: 'بيانات التقرير',
-      title: 'البيانات الإدارية الإلزامية وبيانات الدخول',
-      status: 'warning',
-      detail: `حقول مفقودة مطلوبة عند التسليم: ${missingMeta.join('، ')}.`,
-      requirement: 'استكمال رقم الرخصة/مخطط الأرض، المنطقة، رقم اللوحة، وبيانات دخول المفتش.',
-    });
+    checks.push({ id: 'report-metadata', category: 'بيانات التقرير', title: 'بيانات إدارية', status: 'warning', detail: `مفقود: ${missingMeta.join('، ')}.`, requirement: 'استكمال البيانات.' });
   } else {
-    checks.push({
-      id: 'report-metadata',
-      category: 'بيانات التقرير',
-      title: 'البيانات الإدارية الإلزامية وبيانات الدخول',
-      status: 'pass',
-      detail: `كافة البيانات الإدارية (مخطط ${project.licenseOrPlotNo} · لوحة ${project.stickerNumber}) وبيانات الدخول مكتملة.`,
-      requirement: 'توفير كافة المعرفات وبيانات الدخول في تقرير التفتيش.',
-    });
+    checks.push({ id: 'report-metadata', category: 'بيانات التقرير', title: 'بيانات إدارية', status: 'pass', detail: 'مكتملة.', requirement: 'مكتملة.' });
   }
 
   const criticalCount = checks.filter((c) => c.status === 'critical').length;
@@ -672,16 +399,5 @@ export function runUaqComplianceAudit(project: ProjectData): UaqComplianceAudit 
   const gaps = checks.filter((c) => c.status !== 'pass');
   const isCompliant = criticalCount === 0;
 
-  return {
-    isCompliant,
-    statusLabel: isCompliant ? 'مطابق' : 'غير مطابق',
-    passedCount,
-    totalChecks: checks.length,
-    criticalCount,
-    warningCount,
-    totalRecorderChannels,
-    placedDrawingCameras,
-    checks,
-    gaps,
-  };
+  return { isCompliant, statusLabel: isCompliant ? 'مطابق' : 'غير مطابق', passedCount, totalChecks: checks.length, criticalCount, warningCount, totalRecorderChannels, placedDrawingCameras, checks, gaps };
 }

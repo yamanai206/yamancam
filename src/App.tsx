@@ -1,55 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  Building2,
-  Copy,
-  Download,
-  FileOutput,
-  FolderOpen,
-  Globe,
-  Info,
-  Menu,
-  Plus,
-  Search,
-  Trash2,
-  Upload,
-  Users,
-  X,
-} from 'lucide-react';
+import { Building2, Copy, Download, FileOutput, FolderOpen, Globe, Info, Menu, Plus, Search, Trash2, Upload, X } from 'lucide-react';
 import { useLanguage } from './i18n/LanguageContext';
 import { YamanCamLogo } from './components/YamanCamLogo';
 import { AboutAppModal, DEVELOPER_INFO } from './components/workspace/AboutAppModal';
 import { useAuth } from './context/AuthContext';
 import { LoginPage } from './pages/LoginPage';
 import { UserManagementPanel } from './components/workspace/UserManagementPanel';
-import {
-  CameraFormType,
-  CameraItem,
-  CameraLocation,
-  CompanySettings,
-  ExtractedPayload,
-  HddItem,
-  ProjectData,
-  RecorderItem,
-} from './types/project';
-import {
-  createBlankProject,
-  DEFAULT_COMPANY_SETTINGS,
-  inferCameraSpecsFromModel,
-  STG_TEMPLATE_PROJECT,
-} from './data/defaultProject';
-import {
-  computeCameraStats,
-  computeRecordingDays,
-  formatHddSummaryLines,
-} from './utils/calculations';
-import {
-  CloudSyncSettings,
-  exportAllProjectsAsZip,
-  importProjectsFromZip,
-  loadCloudSyncSettings,
-  saveCloudSyncSettings,
-  syncToMockCloudVault,
-} from './utils/cloudArchive';
+import { CameraFormType, CameraItem, CameraLocation, CompanySettings, ExtractedPayload, HddItem, ProjectData, RecorderItem } from './types/project';
+import { createBlankProject, DEFAULT_COMPANY_SETTINGS, inferCameraSpecsFromModel } from './data/defaultProject';
+import { computeCameraStats, computeRecordingDays, formatHddSummaryLines } from './utils/calculations';
+import { CloudSyncSettings, exportAllProjectsAsZip, importProjectsFromZip, loadCloudSyncSettings, saveCloudSyncSettings, syncToMockCloudVault } from './utils/cloudArchive';
 import { SmartExtractorPanel } from './components/workspace/SmartExtractorPanel';
 import { FacilityFormPanel } from './components/workspace/FacilityFormPanel';
 import { HardwareInventoryPanel } from './components/workspace/HardwareInventoryPanel';
@@ -58,14 +18,7 @@ import { CompanySettingsPanel } from './components/workspace/CompanySettingsPane
 import { DocumentPreviewHub } from './components/workspace/DocumentPreviewHub';
 import { supabase } from './lib/supabase';
 
-type WorkspaceTab =
-  | 'extract'
-  | 'facility'
-  | 'hardware'
-  | 'drawing'
-  | 'settings'
-  | 'preview'
-  | 'users';
+type WorkspaceTab = 'extract' | 'facility' | 'hardware' | 'drawing' | 'settings' | 'preview' | 'users';
 
 export default function App() {
   const { isEn, dir, toggleLang, tr } = useLanguage();
@@ -84,50 +37,24 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const importJsonRef = useRef<HTMLInputElement>(null);
 
-  // جلب إعدادات الشركة والمشاريع من Supabase
   useEffect(() => {
-    if (!user) {
-      setIsProjectsLoading(false);
-      return;
-    }
-
+    if (!user) { setIsProjectsLoading(false); return; }
     const fetchCloudData = async () => {
       setIsProjectsLoading(true);
-      
-      // 1. جلب إعدادات الشركة
       try {
-        const { data: compData } = await supabase
-          .from('company_settings')
-          .select('data')
-          .eq('id', 'global')
-          .maybeSingle();
+        const { data: compData } = await supabase.from('company_settings').select('data').eq('id', 'global').maybeSingle();
+        if (compData) setCompany(compData.data as CompanySettings);
+        else if (isAdmin) await supabase.from('company_settings').upsert({ id: 'global', data: DEFAULT_COMPANY_SETTINGS });
+      } catch (err) { console.error(err); }
 
-        if (compData) {
-          setCompany(compData.data as CompanySettings);
-        } else if (isAdmin) {
-          await supabase.from('company_settings').upsert({ id: 'global', data: DEFAULT_COMPANY_SETTINGS });
-        }
-      } catch (err) {
-        console.error('Error fetching company settings:', err);
-      }
-
-      // 2. جلب المشاريع
       try {
-        const { data, error } = await supabase
-          .from('projects')
-          .select('*')
-          .order('updated_at', { ascending: false });
-
+        const { data, error } = await supabase.from('projects').select('*').order('updated_at', { ascending: false });
         if (error) throw error;
-
         const loadedProjects = (data || []).map((row) => {
           const proj = row.data as ProjectData;
-          // تحويل البيانات القديمة (object) إلى مصفوفة لتفادي الأخطاء
-          if (proj.ups && !Array.isArray(proj.ups)) {
-            proj.ups = [proj.ups as any]; 
-          } else if (!proj.ups) {
-            proj.ups = [];
-          }
+          if (proj.ups && !Array.isArray(proj.ups)) proj.ups = [proj.ups as any]; 
+          else if (!proj.ups) proj.ups = [];
+          if (!proj.monitors) proj.monitors = [];
           return proj;
         });
         
@@ -136,86 +63,47 @@ export default function App() {
           loadedProjects.push(fresh);
           saveProjectToCloud(fresh).catch(console.error); 
         }
-
         setProjects(loadedProjects);
         setActiveProjectId(loadedProjects[0].id);
       } catch (err) {
-        console.error('Error fetching projects:', err);
-        showToast(tr('فشل الاتصال بقاعدة البيانات.', 'Failed to connect to database.'));
-        const fallbackProject = createBlankProject('مشروع مؤقت (غير متصل)');
+        showToast(tr('فشل الاتصال بقاعدة البيانات.', 'Failed to connect.'));
+        const fallbackProject = createBlankProject('مشروع مؤقت');
         setProjects([fallbackProject]);
         setActiveProjectId(fallbackProject.id);
-      } finally {
-        setIsProjectsLoading(false);
-      }
+      } finally { setIsProjectsLoading(false); }
     };
-
     fetchCloudData();
   }, [user?.id, isAdmin]);
 
-  const activeProject = useMemo(
-    () => projects.find((p) => p.id === activeProjectId) || projects[0],
-    [projects, activeProjectId]
-  );
+  const activeProject = useMemo(() => projects.find((p) => p.id === activeProjectId) || projects[0], [projects, activeProjectId]);
 
-  const handleChangeCloudSync = (next: CloudSyncSettings) => {
-    setCloudSync(next);
-    saveCloudSyncSettings(next);
-  };
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage((prev) => (prev === msg ? null : prev)), 3200);
-  };
+  const handleChangeCloudSync = (next: CloudSyncSettings) => { setCloudSync(next); saveCloudSyncSettings(next); };
+  const showToast = (msg: string) => { setToastMessage(msg); setTimeout(() => setToastMessage((prev) => (prev === msg ? null : prev)), 3200); };
 
   const handleCompanySettingsChange = async (newSettings: CompanySettings) => {
     setCompany(newSettings);
-    
-    if (!isAdmin) {
-      showToast(tr('عذراً، فقط مدير النظام يمكنه تعديل إعدادات الشركة.', 'Only admins can modify company settings.'));
-      return;
-    }
-
+    if (!isAdmin) return showToast(tr('فقط مدير النظام يمكنه التعديل.', 'Only admins can edit.'));
     try {
-      const { error } = await supabase.from('company_settings').upsert({
-        id: 'global',
-        data: newSettings,
-        updated_at: new Date().toISOString(),
-      });
-      if (error) throw error;
-      showToast(tr('تم حفظ إعدادات الشركة في السحابة.', 'Company settings saved to cloud.'));
-    } catch (err) {
-      console.error(err);
-      showToast(tr('فشل حفظ إعدادات الشركة.', 'Failed to save company settings.'));
-    }
+      await supabase.from('company_settings').upsert({ id: 'global', data: newSettings, updated_at: new Date().toISOString() });
+      showToast(tr('تم حفظ الإعدادات.', 'Settings saved.'));
+    } catch { showToast(tr('فشل الحفظ.', 'Save failed.')); }
   };
 
   const saveProjectToCloud = async (project: ProjectData) => {
     if (!user) return;
-    const { error } = await supabase.from('projects').upsert({
-      id: project.id,
-      owner_id: user.id,
-      facility_name: project.facilityName,
-      data: project,
-      updated_at: new Date().toISOString(),
-    });
-    if (error) {
-      console.error('Error saving project:', error);
-      showToast(tr('فشل حفظ المشروع في السحابة.', 'Failed to save project to cloud.'));
-    }
+    const { error } = await supabase.from('projects').upsert({ id: project.id, owner_id: user.id, facility_name: project.facilityName, data: project, updated_at: new Date().toISOString() });
+    if (error) showToast(tr('فشل حفظ المشروع.', 'Failed to save.'));
   };
 
   const updateActiveProject = (updater: (prev: ProjectData) => ProjectData) => {
-    setProjects((prev) =>
-      prev.map((p) => {
+    setProjects((prev) => prev.map((p) => {
         if (p.id === activeProject.id) {
           const updated = updater(p);
           saveProjectToCloud(updated);
           return updated;
         }
         return p;
-      })
-    );
+    }));
   };
 
   const handleNewProject = async () => {
@@ -228,37 +116,24 @@ export default function App() {
   };
 
   const handleDuplicateProject = async (proj: ProjectData) => {
-    const copy: ProjectData = {
-      ...JSON.parse(JSON.stringify(proj)),
-      id: `proj-${Date.now()}`,
-      facilityName: `${proj.facilityName} COPY`,
-      updatedAt: new Date().toISOString(),
-    };
+    const copy: ProjectData = { ...JSON.parse(JSON.stringify(proj)), id: `proj-${Date.now()}`, facilityName: `${proj.facilityName} COPY`, updatedAt: new Date().toISOString() };
     setProjects((prev) => [copy, ...prev]);
     setActiveProjectId(copy.id);
     await saveProjectToCloud(copy);
-    showToast(tr(`تم نسخ المشروع: ${copy.facilityName}`, `Duplicated project: ${copy.facilityName}`));
+    showToast(tr(`تم النسخ`, `Duplicated`));
   };
 
   const handleDeleteProject = async (id: string) => {
     if (projects.length <= 1) return;
-    
     const { error } = await supabase.from('projects').delete().eq('id', id);
-    if (error) {
-      showToast(tr('فشل حذف المشروع.', 'Failed to delete project.'));
-      return;
-    }
-
+    if (error) return showToast(tr('فشل الحذف.', 'Delete failed.'));
     const next = projects.filter((p) => p.id !== id);
     setProjects(next);
     if (activeProjectId === id) setActiveProjectId(next[0].id);
-    showToast(tr('تم حذف المشروع.', 'Project deleted.'));
+    showToast(tr('تم الحذف.', 'Deleted.'));
   };
 
-  const handleApplyExtracted = (
-    payload: ExtractedPayload,
-    mode: 'replace_cameras' | 'append_cameras'
-  ) => {
+  const handleApplyExtracted = (payload: ExtractedPayload, mode: 'replace_cameras' | 'append_cameras') => {
     updateActiveProject((prev) => {
       const next: ProjectData = { ...prev, updatedAt: new Date().toISOString() };
 
@@ -297,25 +172,11 @@ export default function App() {
           const model = (c.model || '').trim().toUpperCase();
           const inferred = inferCameraSpecsFromModel(model);
           const locUpper = (c.location || '').toUpperCase();
-          const location: CameraLocation =
-            locUpper === 'OUTDOOR' || locUpper === 'INDOOR' ? (locUpper as CameraLocation) : inferred.location;
-
-          const validForms: CameraFormType[] = [
-            'WDR_DOME_4MP', 'WDR_DOME_4MP_VF', 'DOME_2MP', 'WDR_BULLET_4MP', 
-            'WDR_BULLET_4MP_VF', 'BULLET_2MP', 'BULLET_4MP', 'BULLET_COLORVU_4MP', 'DOME_4MP'
-          ];
+          const location: CameraLocation = locUpper === 'OUTDOOR' || locUpper === 'INDOOR' ? (locUpper as CameraLocation) : inferred.location;
+          const validForms: CameraFormType[] = ['WDR_DOME_4MP', 'WDR_DOME_4MP_VF', 'DOME_2MP', 'WDR_BULLET_4MP', 'WDR_BULLET_4MP_VF', 'BULLET_2MP', 'BULLET_4MP', 'BULLET_COLORVU_4MP', 'DOME_4MP'];
           const formCandidate = (c.cameraForm || '').toUpperCase() as CameraFormType;
           const cameraForm = validForms.includes(formCandidate) ? formCandidate : inferred.cameraForm;
-
-          return {
-            id: `ai-cam-${now}-${idx}`,
-            model,
-            serialNumber: (c.serialNumber || '').trim().toUpperCase(),
-            location,
-            resolution: (c.resolution || inferred.resolution).trim().toUpperCase(),
-            cameraForm,
-            notes: c.notes,
-          };
+          return { id: `ai-cam-${now}-${idx}`, model, serialNumber: (c.serialNumber || '').trim().toUpperCase(), location, resolution: (c.resolution || inferred.resolution).trim().toUpperCase(), cameraForm, notes: c.notes };
         });
         next.cameras = mode === 'replace_cameras' ? mapped : [...prev.cameras, ...mapped];
       }
@@ -325,37 +186,25 @@ export default function App() {
         next.recorders = payload.recorders.map((r, idx) => {
           const t = (r.type || 'NVR').toUpperCase();
           const type: RecorderItem['type'] = t === 'DVR' || t === 'VMS' ? (t as RecorderItem['type']) : 'NVR';
-          return {
-            id: `ai-rec-${now}-${idx}`, type,
-            channels: (r.channels || '16 CH').trim().toUpperCase(),
-            model: (r.model || '').trim().toUpperCase(),
-            serialNumber: (r.serialNumber || '').trim().toUpperCase(),
-          };
+          return { id: `ai-rec-${now}-${idx}`, type, channels: (r.channels || '16 CH').trim().toUpperCase(), model: (r.model || '').trim().toUpperCase(), serialNumber: (r.serialNumber || '').trim().toUpperCase() };
         });
       }
 
-      // حفظ الهاردات
       if (payload.hdds && payload.hdds.length > 0) {
         const now = Date.now();
-        const mappedHdds = payload.hdds
-          .filter((h) => (h.quantity || 0) > 0 && (h.capacityTb || 0) > 0)
-          .map((h, idx) => ({ 
-            id: `ai-hdd-${now}-${idx}`, 
-            quantity: Math.round(h.quantity || 1), 
-            capacityTb: Number(h.capacityTb || 8) 
-          }));
+        const mappedHdds = payload.hdds.filter((h) => (h.quantity || 0) > 0 && (h.capacityTb || 0) > 0).map((h, idx) => ({ id: `ai-hdd-${now}-${idx}`, quantity: Math.round(h.quantity || 1), capacityTb: Number(h.capacityTb || 8) }));
         if (mappedHdds.length > 0) next.hdds = mappedHdds;
       }
 
-      // حفظ الـ UPS (كمصفوفة)
       if (payload.ups && payload.ups.length > 0) {
         const now = Date.now();
-        next.ups = payload.ups.map((u: any, idx: number) => ({
-          id: `ups-${now}-${idx}`,
-          quantity: u.quantity || 1,
-          model: (u.model || '').trim().toUpperCase(),
-          serialNumber: (u.serialNumber || '').trim().toUpperCase(),
-        }));
+        next.ups = payload.ups.map((u: any, idx: number) => ({ id: `ups-${now}-${idx}`, quantity: u.quantity || 1, model: (u.model || '').trim().toUpperCase(), serialNumber: (u.serialNumber || '').trim().toUpperCase() }));
+      }
+
+      if (payload.monitors && payload.monitors.length > 0) {
+        const now = Date.now();
+        next.monitors = payload.monitors.map((m, idx) => ({ id: `mon-${now}-${idx}`, quantity: m.quantity || 1, size: m.size || '24' }));
+        next.noOfDisplay = payload.monitors.reduce((sum, m) => sum + (m.quantity||0), 0).toString() + ' Screen(s)';
       }
 
       const days = computeRecordingDays(next.recordingDateFrom, next.recordingDateTo);
@@ -363,52 +212,39 @@ export default function App() {
 
       return next;
     });
-
-    showToast(tr('تم دمج البيانات المستخرجة في المشروع بنجاح.', 'Extracted data merged successfully.'));
+    showToast(tr('تم دمج البيانات المستخرجة.', 'Extracted data merged.'));
   };
 
   const handleExportProjectJson = () => {
     if (!activeProject) return;
     const blob = new Blob([JSON.stringify(activeProject, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${activeProject.facilityName.replace(/\s+/g, '_')}_yamancam.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    const a = document.createElement('a'); a.href = url; a.download = `${activeProject.facilityName.replace(/\s+/g, '_')}_yamancam.json`; a.click(); URL.revokeObjectURL(url);
   };
 
   const handleImportProjectJson = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const file = e.target.files?.[0]; if (!file) return;
     const reader = new FileReader();
     reader.onload = async () => {
       try {
         const parsed = JSON.parse(String(reader.result)) as ProjectData;
         if (parsed && parsed.facilityName && Array.isArray(parsed.cameras)) {
+          if (!parsed.ups) parsed.ups = [];
+          if (!parsed.monitors) parsed.monitors = [];
           const imported: ProjectData = { ...parsed, id: `proj-${Date.now()}`, updatedAt: new Date().toISOString() };
-          setProjects((prev) => [imported, ...prev]);
-          setActiveProjectId(imported.id);
-          await saveProjectToCloud(imported);
-          showToast(tr(`تم استيراد المشروع: ${imported.facilityName}`, `Imported project: ${imported.facilityName}`));
+          setProjects((prev) => [imported, ...prev]); setActiveProjectId(imported.id); await saveProjectToCloud(imported);
+          showToast(tr(`تم الاستيراد`, `Imported`));
         }
-      } catch {
-        showToast(tr('تعذر قراءة ملف JSON.', 'Failed to read JSON file.'));
-      }
+      } catch { showToast(tr('تعذر القراءة.', 'Failed.')); }
     };
-    reader.readAsText(file);
-    e.target.value = '';
+    reader.readAsText(file); e.target.value = '';
   };
 
   const stats = useMemo(() => activeProject ? computeCameraStats(activeProject.cameras) : { total: 0, indoor: 0, outdoor: 0 }, [activeProject?.cameras]);
   const hddSummary = useMemo(() => activeProject ? formatHddSummaryLines(activeProject.hdds) : { totalTb: 0, lines: [] }, [activeProject?.hdds]);
-
   const filteredProjects = useMemo(() => {
-    const q = sidebarSearch.trim().toLowerCase();
-    if (!q) return projects;
-    return projects.filter(
-      (p) => p.facilityName.toLowerCase().includes(q) || p.area.toLowerCase().includes(q) || p.referenceNo.toLowerCase().includes(q)
-    );
+    const q = sidebarSearch.trim().toLowerCase(); if (!q) return projects;
+    return projects.filter((p) => p.facilityName.toLowerCase().includes(q) || p.area.toLowerCase().includes(q) || p.referenceNo.toLowerCase().includes(q));
   }, [projects, sidebarSearch]);
 
   const allNavLinks: Array<{ id: WorkspaceTab; label: string; perm: string }> = [
@@ -419,38 +255,13 @@ export default function App() {
     { id: 'settings', label: tr('الإعدادات', 'Settings'),                    perm: '__admin__' },
     { id: 'users',    label: tr('المستخدمون', 'Users'),                      perm: '__admin__' },
   ];
-
   const navLinks = allNavLinks.filter((l) => (l.perm === '__admin__' ? isAdmin : hasPermission(l.perm)));
   const validTabIds = navLinks.map((l) => l.id);
   const safeTab: WorkspaceTab = validTabIds.includes(activeTab) ? activeTab : 'preview';
 
-  // ==========================================
-  // منطق التحميل (Render Logic) 
-  // ==========================================
-  if (isAuthLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-sm font-semibold text-slate-600 flex items-center gap-2">
-          <div className="w-4 h-4 border-2 border-blue-700 border-t-transparent rounded-full animate-spin"></div>
-          {tr('جارٍ التحقق من الهوية...', 'Checking auth...')}
-        </div>
-      </div>
-    );
-  }
-
+  if (isAuthLoading) return <div className="min-h-screen flex items-center justify-center text-slate-500">جارٍ التحقق...</div>;
   if (!user) return <LoginPage />;
-
-  if (isProjectsLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50">
-        <div className="text-sm font-semibold text-slate-600 flex items-center gap-2">
-          <div className="w-4 h-4 border-2 border-blue-700 border-t-transparent rounded-full animate-spin"></div>
-          {tr('جارٍ تحميل البيانات من السحابة...', 'Loading cloud data...')}
-        </div>
-      </div>
-    );
-  }
-
+  if (isProjectsLoading) return <div className="min-h-screen flex items-center justify-center text-slate-500">جارٍ تحميل البيانات...</div>;
   if (!activeProject) return null;
 
   return (
@@ -464,7 +275,6 @@ export default function App() {
             <YamanCamLogo heightClass="h-10" />
           </button>
         </div>
-
         <nav className="hidden md:flex items-center gap-6 text-sm font-semibold text-slate-600">
           {navLinks.map((link) => (
             <button key={link.id} type="button" onClick={() => setActiveTab(link.id)}
@@ -473,22 +283,17 @@ export default function App() {
             </button>
           ))}
         </nav>
-
         <div className="flex items-center gap-2 shrink-0">
           <div className="hidden sm:flex flex-col items-end leading-tight px-2">
             <span className="text-xs font-bold text-slate-900 truncate max-w-[120px]">{user.name}</span>
             <span className="text-[10px] text-slate-500">{user.role}</span>
           </div>
-          <button type="button" onClick={logout} className="px-2.5 py-2 text-xs font-bold text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer">
-            {tr('خروج', 'Logout')}
-          </button>
+          <button type="button" onClick={logout} className="px-2.5 py-2 text-xs font-bold text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer">{tr('خروج', 'Logout')}</button>
           <button type="button" onClick={toggleLang} className="inline-flex items-center gap-1.5 px-2.5 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer">
-            <Globe className="w-3.5 h-3.5 text-slate-500" />
-            <span>{isEn ? 'عربي' : 'EN'}</span>
+            <Globe className="w-3.5 h-3.5 text-slate-500" /> <span>{isEn ? 'عربي' : 'EN'}</span>
           </button>
           <button type="button" onClick={() => setActiveTab('preview')} className={`inline-flex items-center gap-2 px-4 py-2 text-xs font-bold rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${safeTab === 'preview' ? 'bg-blue-700 text-white' : 'bg-slate-900 text-white hover:bg-slate-800'}`}>
-            <FileOutput className="w-4 h-4" />
-            {tr('معاينة وتصدير', 'Preview & Export')}
+            <FileOutput className="w-4 h-4" /> {tr('معاينة وتصدير', 'Preview & Export')}
           </button>
         </div>
       </header>
@@ -507,20 +312,17 @@ export default function App() {
           <div className="p-4 border-b border-slate-200 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-900">
-                <FolderOpen className="w-4 h-4 text-slate-500" />
-                <span>{tr(`مشاريع أم القيوين (${projects.length})`, `UAQ Projects (${projects.length})`)}</span>
+                <FolderOpen className="w-4 h-4 text-slate-500" /> <span>{tr(`مشاريع أم القيوين (${projects.length})`, `UAQ Projects (${projects.length})`)}</span>
               </div>
               <button type="button" onClick={handleNewProject} className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-bold text-white bg-blue-700 rounded hover:bg-blue-800 transition-colors cursor-pointer whitespace-nowrap">
-                <Plus className="w-3.5 h-3.5" />
-                {tr('جديد', 'New')}
+                <Plus className="w-3.5 h-3.5" /> {tr('جديد', 'New')}
               </button>
             </div>
             <div className="relative">
               <Search className={`w-3.5 h-3.5 text-slate-400 absolute ${isEn ? 'left-2.5' : 'right-2.5'} top-1/2 -translate-y-1/2`} />
-              <input type="text" value={sidebarSearch} onChange={(e) => setSidebarSearch(e.target.value)} placeholder={tr('بحث باسم المنشأة...', 'Search facility...')} className={`w-full ${isEn ? 'pl-8 pr-2.5' : 'pr-8 pl-2.5'} py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:bg-white focus:border-blue-600`} />
+              <input type="text" value={sidebarSearch} onChange={(e) => setSidebarSearch(e.target.value)} placeholder={tr('بحث...', 'Search...')} className={`w-full ${isEn ? 'pl-8 pr-2.5' : 'pr-8 pl-2.5'} py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-md focus:outline-none focus:bg-white focus:border-blue-600`} />
             </div>
           </div>
-
           <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
             {filteredProjects.map((proj) => {
               const isSelected = proj.id === activeProject.id;
@@ -530,12 +332,12 @@ export default function App() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className={`text-xs font-bold truncate uppercase ${isSelected ? 'text-blue-900' : 'text-slate-900'}`} dir="ltr">{proj.facilityName || 'UNTITLED'}</div>
-                      <div className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">{proj.area || 'UAQ'} · {proj.cameras.length} {tr('كاميرا', 'cams')} · {proj.reportDate}</div>
+                      <div className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">{proj.area || 'UAQ'} · {proj.cameras.length} {tr('كاميرا', 'cams')}</div>
                     </div>
                     <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <button type="button" onClick={() => handleDuplicateProject(proj)} title={tr('نسخ', 'Duplicate')} className="p-1 text-slate-400 hover:text-blue-700 cursor-pointer"><Copy className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={() => handleDuplicateProject(proj)} title="نسخ" className="p-1 text-slate-400 hover:text-blue-700 cursor-pointer"><Copy className="w-3.5 h-3.5" /></button>
                       {projects.length > 1 && (
-                        <button type="button" onClick={() => handleDeleteProject(proj.id)} title={tr('حذف', 'Delete')} className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={() => handleDeleteProject(proj.id)} title="حذف" className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                       )}
                     </div>
                   </div>
@@ -543,14 +345,13 @@ export default function App() {
               );
             })}
           </div>
-
           <div className="p-3 border-t border-slate-200 bg-slate-50/70 flex items-center justify-between gap-2">
             <button type="button" onClick={handleExportProjectJson} className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap">
-              <Download className="w-3.5 h-3.5" /> {tr('تصدير JSON', 'Export JSON')}
+              <Download className="w-3.5 h-3.5" /> تصدير
             </button>
             <input ref={importJsonRef} type="file" accept="application/json" className="hidden" onChange={handleImportProjectJson} />
             <button type="button" onClick={() => importJsonRef.current?.click()} className="flex-1 inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 bg-white border border-slate-200 rounded hover:bg-slate-50 cursor-pointer whitespace-nowrap">
-              <Upload className="w-3.5 h-3.5" /> {tr('استيراد', 'Import JSON')}
+              <Upload className="w-3.5 h-3.5" /> استيراد
             </button>
           </div>
         </aside>
@@ -561,8 +362,8 @@ export default function App() {
               <Building2 className="w-4 h-4 text-slate-400 shrink-0" />
               <span dir="ltr" className="text-sm font-extrabold text-slate-950 uppercase">{activeProject.facilityName}</span>
               <span>·</span><span dir="ltr" className="font-mono font-semibold text-slate-700">{activeProject.referenceNo}</span>
-              <span>·</span><span>{activeProject.area || tr('أم القيوين', 'Umm Al Quwain')}</span>
-              <span>·</span><span>{tr(`${stats.total} كاميرا (${stats.indoor} داخلي / ${stats.outdoor} خارجي)`, `${stats.total} Cams (${stats.indoor} IN / ${stats.outdoor} OUT)`)}</span>
+              <span>·</span><span>{activeProject.area || 'UAQ'}</span>
+              <span>·</span><span>{tr(`${stats.total} كاميرا`, `${stats.total} Cams`)}</span>
               <span>·</span><span>{activeProject.recorders.length} NVR</span>
               <span>·</span><span className="font-mono font-semibold text-slate-800">{hddSummary.totalTb} TB</span>
             </div>
@@ -575,13 +376,7 @@ export default function App() {
             {safeTab === 'hardware' && <HardwareInventoryPanel project={activeProject} onChange={updateActiveProject} />}
             {safeTab === 'drawing' && <DrawingStudioPanel project={activeProject} onChange={updateActiveProject} />}
             {safeTab === 'settings' && isAdmin && (
-              <CompanySettingsPanel
-                company={company} 
-                onChange={handleCompanySettingsChange} 
-                projectsCount={projects.length}
-                cloudSync={cloudSync} onChangeCloudSync={handleChangeCloudSync}
-                onSyncNow={async () => {}} onExportZip={async () => {}} onRestoreZip={async () => {}}
-              />
+              <CompanySettingsPanel company={company} onChange={handleCompanySettingsChange} projectsCount={projects.length} cloudSync={cloudSync} onChangeCloudSync={handleChangeCloudSync} onSyncNow={async () => {}} onExportZip={async () => {}} onRestoreZip={async () => {}} />
             )}
             {safeTab === 'users' && isAdmin && <UserManagementPanel />}
             {safeTab === 'preview' && <DocumentPreviewHub project={activeProject} company={company} />}
