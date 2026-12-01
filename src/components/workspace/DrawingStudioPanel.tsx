@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { FloorPlanCanvasSvg, CAD_WIDTH, CAD_HEIGHT } from '../documents/FloorPlanCanvasSvg';
 import { PlacedCamera, ProjectData, FloorPlanSheet, ArchElement } from '../../types/project';
-import { MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, PenTool, Minus, LayoutGrid, MoveUpRight, Map } from 'lucide-react';
+import { MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, PenTool, Minus, LayoutGrid, MoveUpRight, Map, Plus } from 'lucide-react';
 
 interface Props {
   project: ProjectData;
@@ -65,7 +65,14 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   };
 
   const addNewFloor = () => {
-    const newSheet: FloorPlanSheet = { id: `sheet-${Date.now()}`, floorTitle: `FLOOR ${project.floorPlans.length}`, scale: 'NTS', drawingDate: new Date().toLocaleDateString('en-GB'), elements: [], cameras: [] };
+    const newSheet: FloorPlanSheet = { 
+      id: `sheet-${Date.now()}`, 
+      floorTitle: `FLOOR ${project.floorPlans.length + 1}`, 
+      scale: 'NTS', 
+      drawingDate: new Date().toLocaleDateString('en-GB'), 
+      elements: [], 
+      cameras: [] 
+    };
     onChange(prev => ({ ...prev, floorPlans: [...prev.floorPlans, newSheet] }));
     setActiveSheetId(newSheet.id);
   };
@@ -104,9 +111,10 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
 
     if (activeTool !== 'select') {
       setStartPoint({ x, y });
-      const base = { id: `draft-${Date.now()}`, x, y, x2: x, y2: y, width: 0, height: 0, color: '#0f172a' };
+      // إعطاء أبعاد افتراضية لكي يظهر العنصر حتى لو تم النقر دون سحب
+      const base = { id: `el-${Date.now()}`, x, y, x2: x + 50, y2: y, width: 50, height: 50, color: '#0f172a' };
       if (activeTool === 'wall') setDraftElement({ ...base, type: 'wall', thickness: 6 });
-      else if (activeTool === 'room') setDraftElement({ ...base, type: 'room', thickness: 3 });
+      else if (activeTool === 'room') setDraftElement({ ...base, type: 'room', thickness: 3, width: 100, height: 100 });
       else if (activeTool === 'stairs') setDraftElement({ ...base, type: 'stairs', width: 70, height: 95 });
       else if (activeTool === 'lift') setDraftElement({ ...base, type: 'lift', width: 48, height: 52 });
       else if (activeTool === 'parking') setDraftElement({ ...base, type: 'parking', width: 52, height: 85 });
@@ -120,12 +128,24 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * CAD_WIDTH;
     const y = ((e.clientY - rect.top) / rect.height) * CAD_HEIGHT;
-    if (draftElement.type === 'wall') setDraftElement({ ...draftElement, x2: x, y2: y });
-    else if (['room', 'stairs', 'lift', 'parking', 'column'].includes(draftElement.type)) setDraftElement({ ...draftElement, x: Math.min(startPoint.x, x), y: Math.min(startPoint.y, y), width: Math.abs(x - startPoint.x), height: Math.abs(y - startPoint.y) });
+    
+    // تحديث الأبعاد فقط إذا تحرك الماوس مسافة كافية
+    if (draftElement.type === 'wall') {
+      setDraftElement({ ...draftElement, x2: x, y2: y });
+    } else if (['room', 'stairs', 'lift', 'parking', 'column'].includes(draftElement.type)) {
+      setDraftElement({ ...draftElement, x: Math.min(startPoint.x, x), y: Math.min(startPoint.y, y), width: Math.abs(x - startPoint.x), height: Math.abs(y - startPoint.y) });
+    }
   };
 
   const handlePointerUp = () => {
-    if (draftElement && activeSheet) updateSheet({ ...activeSheet, elements: [...activeSheet.elements, draftElement] });
+    if (draftElement && activeSheet) {
+      // إذا كانت الغرفة أو الجدار صغيراً جداً (نقرة واحدة)، نعطيه حجماً افتراضياً
+      let finalElement = { ...draftElement };
+      if (finalElement.type === 'wall' && Math.abs(finalElement.x2! - finalElement.x) < 10) finalElement.x2 = finalElement.x + 100;
+      if (finalElement.type === 'room' && (finalElement.width! < 10 || finalElement.height! < 10)) { finalElement.width = 100; finalElement.height = 100; }
+      
+      updateSheet({ ...activeSheet, elements: [...activeSheet.elements, finalElement] });
+    }
     setDraftElement(null); setStartPoint(null);
   };
 
@@ -133,7 +153,6 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
 
   return (
     <div className="flex flex-col lg:flex-row h-[calc(100vh-140px)] min-h-[600px] border border-slate-200 rounded-xl overflow-hidden bg-slate-100 shadow-sm font-sans">
-      {/* Sidebar */}
       <div className="w-full lg:w-72 bg-[#1e293b] text-slate-300 flex flex-col shrink-0">
         <div className="flex border-b border-slate-700 bg-slate-800">
           {['tools', 'layers', 'floors', 'cameras'].map(tab => (
@@ -173,7 +192,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
           )}
           {activeLayerTab === 'floors' && (
              <div className="space-y-4">
-               <div className="flex items-center justify-between"><h3 className="text-xs font-bold text-slate-400 uppercase">الطوابق / المخططات</h3><button onClick={addNewFloor} className="text-blue-400 hover:text-blue-300"><Plus className="w-4 h-4" /></button></div>
+               <div className="flex items-center justify-between"><h3 className="text-xs font-bold text-slate-400 uppercase">الطوابق / المخططات</h3><button onClick={addNewFloor} className="text-blue-400 hover:text-blue-300 p-1 bg-slate-700 rounded"><Plus className="w-4 h-4" /></button></div>
                <div className="space-y-2">
                  {project.floorPlans.map((sheet) => (
                    <div key={sheet.id} onClick={() => setActiveSheetId(sheet.id)} className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer ${activeSheetId === sheet.id ? 'bg-blue-600/20 border-blue-500' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><span className={`text-xs font-semibold ${activeSheetId === sheet.id ? 'text-blue-400' : ''}`}>{sheet.floorTitle}</span><button onClick={(e) => { e.stopPropagation(); deleteFloor(sheet.id); }} className="text-slate-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button></div>
@@ -195,11 +214,9 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         </div>
       </div>
 
-      {/* Main Canvas Area */}
       <div className="flex-1 relative flex flex-col bg-slate-200 min-h-0 min-w-0">
         <div className="absolute top-4 left-4 z-10 bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-lg shadow-sm border border-slate-200 flex gap-2"><span className="text-xs font-bold text-slate-700">Active: </span><span className="text-xs font-semibold text-blue-600 uppercase">{activeTool}</span></div>
         
-        {/* حاوية الرسم القابلة للتمرير */}
         <div className="flex-1 overflow-auto p-8 flex items-start justify-center" style={{ cursor: activeTool === 'camera' || activeTool !== 'select' ? 'crosshair' : 'default' }}>
           <div className="bg-white shadow-2xl relative ring-1 ring-slate-300" style={{ width: CAD_WIDTH, height: CAD_HEIGHT, flexShrink: 0 }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={handlePointerUp}>
              <FloorPlanCanvasSvg sheet={activeSheet} showGrid={true} showFovCones={showFov} interactive={activeTool === 'select'} draftElement={draftElement} selectedId={selectedId} selectedKind={selectedKind} onMoveCamera={handleMoveCamera} onPointerDownArch={(e, el) => { if (activeTool === 'select') { setSelectedId(el.id); setSelectedKind('arch'); } }} onPointerDownCamera={(e, cam) => { if (activeTool === 'select') { setSelectedId(cam.id); setSelectedKind('camera'); } }} />
