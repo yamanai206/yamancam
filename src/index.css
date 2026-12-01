@@ -14,23 +14,29 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Official printable A4 sheet dimensions at 96dpi (210mm x 297mm = 794px x 1123px) */
+/* 
+  أبعاد ورقة A4 الرسمية للطباعة بدقة 96dpi 
+  (210mm x 297mm = 794px x 1123px)
+  تم إجبار الارتفاع الثابت (height) لمنع محرك الطباعة من ضغط أو قص المحتوى
+*/
 .a4-portrait-sheet {
   width: 794px;
-  min-height: 1123px;
+  height: 1123px;
   box-sizing: border-box;
-  overflow: visible;
+  overflow: hidden; /* يمنع تسريب أي محتوى خارج حدود الورقة */
   position: relative;
   font-family: 'Cairo', 'Calibri', 'Arial', sans-serif;
+  background-color: #ffffff;
 }
 
 .a4-landscape-sheet {
   width: 1123px;
-  min-height: 794px;
+  height: 794px;
   box-sizing: border-box;
-  overflow: visible;
+  overflow: hidden;
   position: relative;
   font-family: 'Cairo', 'Calibri', 'Arial', sans-serif;
+  background-color: #ffffff;
 }
 
 /* Subtle custom scrollbars for engineering workspace */
@@ -55,6 +61,7 @@
 @media print {
   @page {
     margin: 0;
+    size: A4; /* إجبار المتصفح على استخدام مقاس A4 */
   }
 
   body {

@@ -30,7 +30,6 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
   const isAnalog = project.cameraTechType === 'Analog';
   const isAhd = project.cameraTechType === 'AHD/SDI/CVI/TVL';
 
-  // حساب إجمالي الـ UPS
   const totalUpsCount = project.ups && project.ups.length > 0
     ? project.ups.reduce((sum, u) => sum + (u.quantity || 0), 0)
     : 0;
@@ -43,7 +42,7 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
         const rowLineHeight = chunk.items.length > 40 ? '15.2px' : '17px';
 
         return (
-          <div key={`tech-cam-${pageIdx}`} ref={(el) => registerPageRef?.(pageIdx, el)} dir="ltr" className="a4-portrait-sheet mx-auto bg-white shadow-md print-page-break select-text" style={{ padding: '38px 46px 36px 46px', color: '#0f172a', fontFamily: 'Calibri, Arial, sans-serif' }}>
+          <div key={`tech-cam-${pageIdx}`} ref={(el) => registerPageRef?.(pageIdx, el)} dir="ltr" className="a4-portrait-sheet mx-auto bg-white shadow-md print-page-break select-text flex flex-col" style={{ padding: '38px 46px 36px 46px', color: '#0f172a', fontFamily: 'Calibri, Arial, sans-serif' }}>
             <div className="text-center font-bold tracking-wide mb-7" style={{ fontSize: '20px' }}>TECHNICAL DETAILS</div>
             <div className="flex items-center justify-between px-4 mb-3.5" style={{ fontSize: '15.5px' }}>
               <div className="font-bold">Facility Name: <span className="uppercase">{project.facilityName || '-'}</span></div>
@@ -64,8 +63,9 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
               • &nbsp;<span className="underline">Camera:</span>
               {cameraChunks.length > 1 && <span className="text-xs text-slate-500 font-normal ml-2">(Page {pageIdx + 1} of {cameraChunks.length})</span>}
             </div>
-            <div className="p-[2px]" style={{ border: '2.5px solid #000000' }}>
-              <table className="w-full border-collapse" style={{ border: '1.2px solid #000000', tableLayout: 'fixed' }}>
+            
+            <div className="flex-1 p-[2px]" style={{ border: '2.5px solid #000000' }}>
+              <table className="w-full border-collapse h-full" style={{ border: '1.2px solid #000000', tableLayout: 'fixed' }}>
                 <colgroup><col style={{ width: '17.5%' }} /><col style={{ width: '14%' }} /><col style={{ width: '17.5%' }} /><col style={{ width: '51%' }} /></colgroup>
                 <thead>
                   <tr className="text-center font-bold" style={{ fontSize: '16px' }}>
@@ -89,7 +89,8 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
                     <td className="text-center font-semibold" style={{ border: '1.2px solid #000000' }} />
                     <td className="px-2 py-1" style={{ border: '1.2px solid #000000' }} />
                   </tr>
-                  <tr style={{ height: '745px' }}>
+                  {/* تم استخدام height: 100% هنا لملء المساحة المتبقية بدلاً من 745px الثابتة */}
+                  <tr style={{ height: '100%' }}>
                     <td className="text-center align-middle font-semibold" style={{ border: '1.2px solid #000000', fontSize: '14px' }}>{project.cameraTechType || 'IP'}</td>
                     <td className="text-center align-middle font-semibold tabular-nums" style={{ border: '1.2px solid #000000', fontSize: '14px' }}>{stats.indoor}</td>
                     <td className="text-center align-middle font-semibold tabular-nums" style={{ border: '1.2px solid #000000', fontSize: '14px' }}>{stats.outdoor}</td>
@@ -188,7 +189,6 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
           </div>
         </div>
 
-        {/* UPS Section Updated */}
         <div className="px-8 mb-10" style={{ fontSize: '15px' }}>
           <div className="mb-3 font-medium">UPS:</div>
           <div className="flex items-center gap-3 mb-5 tabular-nums">
