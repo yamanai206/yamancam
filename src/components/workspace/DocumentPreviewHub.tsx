@@ -5,7 +5,7 @@ import { ServiceReportDoc } from '../documents/ServiceReportDoc';
 import { TechnicalListDoc } from '../documents/TechnicalListDoc';
 import { DrawingSheetDoc } from '../documents/DrawingSheetDoc';
 import { exportElementsToPdf, exportElementsToPngs, PdfPageItem } from '../../utils/pdfExport';
-import { Download, FileImage, Loader2, FileDown } from 'lucide-react';
+import { FileImage, Loader2, FileDown } from 'lucide-react';
 import { useLanguage } from '../../i18n/LanguageContext';
 
 interface Props {
@@ -18,42 +18,30 @@ export const DocumentPreviewHub: React.FC<Props> = ({ project, company }) => {
   const [activeTab, setActiveTab] = useState<'inspection' | 'service' | 'technical' | 'drawing'>('inspection');
   const [isExporting, setIsExporting] = useState(false);
 
-  // Refs لكل تقرير
   const inspectionRef = useRef<HTMLDivElement>(null);
   const serviceRef = useRef<HTMLDivElement>(null);
   const technicalPagesRef = useRef<(HTMLDivElement | null)[]>([]);
   const drawingPagesRef = useRef<(HTMLDivElement | null)[]>([]);
 
-  const handleExportPDF = async () => {
+  const safeFacilityName = project.facilityName.replace(/\s+/g, '_') || 'PROJECT';
+
+  const handleExportPDF = async (type?: 'inspection' | 'service' | 'technical' | 'drawing') => {
     setIsExporting(true);
     try {
       const pages: PdfPageItem[] = [];
 
-      // 1. Inspection (Portrait)
-      if (inspectionRef.current) {
-        pages.push({ element: inspectionRef.current, orientation: 'portrait' });
-      }
+      if (!type || type === 'inspection') { if (inspectionRef.current) pages.push({ element: inspectionRef.current, orientation: 'portrait' }); }
+      if (!type || type === 'service') { if (serviceRef.current) pages.push({ element: serviceRef.current, orientation: 'portrait' }); }
+      if (!type || type === 'technical') { technicalPagesRef.current.forEach((el) => { if (el) pages.push({ element: el, orientation: 'portrait' }); }); }
+      if (!type || type === 'drawing') { drawingPagesRef.current.forEach((el) => { if (el) pages.push({ element: el, orientation: 'landscape' }); }); }
 
-      // 2. Service (Portrait)
-      if (serviceRef.current) {
-        pages.push({ element: serviceRef.current, orientation: 'portrait' });
-      }
+      if (pages.length === 0) throw new Error("No pages to export");
 
-      // 3. Technical List (Portrait)
-      technicalPagesRef.current.forEach((el) => {
-        if (el) pages.push({ element: el, orientation: 'portrait' });
-      });
-
-      // 4. Drawings (Landscape)
-      drawingPagesRef.current.forEach((el) => {
-        if (el) pages.push({ element: el, orientation: 'landscape' });
-      });
-
-      const safeFacilityName = project.facilityName.replace(/\s+/g, '_') || 'PROJECT';
-      await exportElementsToPdf(pages, `${safeFacilityName}_Full_Report.pdf`);
+      const filename = type ? `${safeFacilityName}_${type}.pdf` : `${safeFacilityName}_Full_Report.pdf`;
+      await exportElementsToPdf(pages, filename);
     } catch (error) {
       console.error('Export failed:', error);
-      alert(tr('فشل تصدير ملف PDF. يرجى المحاولة مرة أخرى.', 'Failed to export PDF.'));
+      alert(tr('فشل تصدير ملف PDF. يرجى المحاولة مرة أخرى.', 'Failed to export PDF. Please try again.'));
     } finally {
       setIsExporting(false);
     }
@@ -63,18 +51,10 @@ export const DocumentPreviewHub: React.FC<Props> = ({ project, company }) => {
     setIsExporting(true);
     try {
       const items: Array<{ element: HTMLElement; filename: string }> = [];
-      const base = project.facilityName.replace(/\s+/g, '_') || 'PROJECT';
-
-      if (inspectionRef.current) items.push({ element: inspectionRef.current, filename: `${base}_Inspection.png` });
-      if (serviceRef.current) items.push({ element: serviceRef.current, filename: `${base}_Service.png` });
-      
-      technicalPagesRef.current.forEach((el, i) => {
-        if (el) items.push({ element: el, filename: `${base}_Technical_${i + 1}.png` });
-      });
-      
-      drawingPagesRef.current.forEach((el, i) => {
-        if (el) items.push({ element: el, filename: `${base}_Drawing_${i + 1}.png` });
-      });
+      if (inspectionRef.current) items.push({ element: inspectionRef.current, filename: `${safeFacilityName}_Inspection.png` });
+      if (serviceRef.current) items.push({ element: serviceRef.current, filename: `${safeFacilityName}_Service.png` });
+      technicalPagesRef.current.forEach((el, i) => { if (el) items.push({ element: el, filename: `${safeFacilityName}_Technical_${i + 1}.png` }); });
+      drawingPagesRef.current.forEach((el, i) => { if (el) items.push({ element: el, filename: `${safeFacilityName}_Drawing_${i + 1}.png` }); });
 
       await exportElementsToPngs(items);
     } catch (error) {
@@ -83,6 +63,12 @@ export const DocumentPreviewHub: React.FC<Props> = ({ project, company }) => {
     } finally {
       setIsExporting(false);
     }
+  };
+
+  // دالة مساعدة لإخفاء العناصر دون إزالتها من الـ DOM (لتعمل مع html-to-image)
+  const getWrapperStyle = (tabName: string) => {
+    if (activeTab === tabName) return { display: 'block', position: 'relative' as const };
+    return { position: 'absolute' as const, left: '-9999px', top: 0, opacity: 1, pointerEvents: 'none' as const };
   };
 
   return (
@@ -96,37 +82,36 @@ export const DocumentPreviewHub: React.FC<Props> = ({ project, company }) => {
           <button onClick={() => setActiveTab('drawing')} className={`px-4 py-2 text-sm font-bold rounded-md whitespace-nowrap transition-colors ${activeTab === 'drawing' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}`}>{tr('المخططات', 'Drawings')}</button>
         </div>
 
-        <div className="flex items-center gap-2">
-          <button onClick={handleExportPNGs} disabled={isExporting} className="inline-flex items-center gap-2 px-4 py-2 text-sm font-bold text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50">
-            {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileImage className="w-4 h-4" />} PNG
+        <div className="flex flex-wrap items-center gap-2">
+          <button onClick={handleExportPNGs} disabled={isExporting} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 disabled:opacity-50">
+            {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileImage className="w-3.5 h-3.5" />} صور PNG
           </button>
-          <button onClick={handleExportPDF} disabled={isExporting} className="inline-flex items-center gap-2 px-6 py-2 text-sm font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-md shadow-sm disabled:opacity-50">
-            {isExporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileDown className="w-4 h-4" />} {tr('تصدير الكل PDF', 'Export All PDF')}
+          <div className="w-px h-6 bg-slate-300 mx-1"></div>
+          <button onClick={() => handleExportPDF('inspection')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-md transition-colors">PDF التفتيش</button>
+          <button onClick={() => handleExportPDF('service')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-md transition-colors">PDF الصيانة</button>
+          <button onClick={() => handleExportPDF('technical')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-md transition-colors">PDF الفنية</button>
+          <button onClick={() => handleExportPDF('drawing')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 px-3 py-2 rounded-md transition-colors">PDF المخططات</button>
+          <button onClick={() => handleExportPDF()} disabled={isExporting} className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-md shadow-sm disabled:opacity-50 ml-2">
+            {isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />} تصدير الكل PDF
           </button>
         </div>
       </div>
 
       {/* Content Preview Area */}
-      <div className="bg-slate-200 p-4 lg:p-8 rounded-xl overflow-x-auto min-h-screen">
-        <div className="flex flex-col items-center gap-8">
+      <div className="bg-slate-200 p-4 lg:p-8 rounded-xl overflow-hidden min-h-[800px] relative">
+        <div className="flex flex-col items-center gap-8 relative w-full h-full">
           
-          {/* Inspection (Hidden if not active, but rendered for PDF) */}
-          <div className={activeTab === 'inspection' ? 'block' : 'hidden'}>
+          {/* الحيلة الذكية: استخدام left:-9999px بدلاً من display:none لكي تعمل مكتبة التصدير */}
+          <div style={getWrapperStyle('inspection')} className="w-full flex justify-center">
             <InspectionReportDoc project={project} company={company} sheetRef={inspectionRef} />
           </div>
-
-          {/* Service (Hidden if not active, but rendered for PDF) */}
-          <div className={activeTab === 'service' ? 'block' : 'hidden'}>
+          <div style={getWrapperStyle('service')} className="w-full flex justify-center">
             <ServiceReportDoc project={project} company={company} sheetRef={serviceRef} />
           </div>
-
-          {/* Technical (Hidden if not active, but rendered for PDF) */}
-          <div className={activeTab === 'technical' ? 'block' : 'hidden'}>
+          <div style={getWrapperStyle('technical')} className="w-full flex justify-center">
             <TechnicalListDoc project={project} company={company} registerPageRef={(idx, el) => { technicalPagesRef.current[idx] = el; }} />
           </div>
-
-          {/* Drawings (Hidden if not active, but rendered for PDF) */}
-          <div className={activeTab === 'drawing' ? 'block' : 'hidden'}>
+          <div style={getWrapperStyle('drawing')} className="w-full flex justify-center">
             <DrawingSheetDoc project={project} company={company} registerPageRef={(idx, el) => { drawingPagesRef.current[idx] = el; }} />
           </div>
 
