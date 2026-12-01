@@ -26,13 +26,9 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
   const hasDvr = project.recorders?.some((r) => r.type === 'DVR');
   const hasNvr = project.recorders?.some((r) => r.type === 'NVR');
   const hasVms = project.recorders?.some((r) => r.type === 'VMS');
-
   const isAnalog = project.cameraTechType === 'Analog';
   const isAhd = project.cameraTechType === 'AHD/SDI/CVI/TVL';
-
-  const totalUpsCount = project.ups && project.ups.length > 0
-    ? project.ups.reduce((sum, u) => sum + (u.quantity || 0), 0)
-    : 0;
+  const totalUpsCount = project.ups && project.ups.length > 0 ? project.ups.reduce((sum, u) => sum + (u.quantity || 0), 0) : 0;
 
   return (
     <div className="flex flex-col items-center gap-6">
@@ -50,14 +46,8 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
             </div>
             <div className="flex items-center gap-16 px-4 mb-4" style={{ fontSize: '15px' }}>
               <div className="font-bold">Facility Type:</div>
-              <div className="flex items-center gap-2 font-semibold">
-                <span className="inline-flex items-center justify-center w-4 h-4 border-[1.5px] border-black text-xs font-bold leading-none">{project.facilityTier === 'Basic' ? '✕' : ''}</span>
-                <span>Basic</span>
-              </div>
-              <div className="flex items-center gap-2 font-semibold">
-                <span className="inline-flex items-center justify-center w-4 h-4 border-[1.5px] border-black text-xs font-bold leading-none">{project.facilityTier === 'Advance' ? '✕' : ''}</span>
-                <span>Advance</span>
-              </div>
+              <div className="flex items-center gap-2 font-semibold"><span className="inline-flex items-center justify-center w-4 h-4 border-[1.5px] border-black text-xs font-bold">{project.facilityTier === 'Basic' ? '✕' : ''}</span><span>Basic</span></div>
+              <div className="flex items-center gap-2 font-semibold"><span className="inline-flex items-center justify-center w-4 h-4 border-[1.5px] border-black text-xs font-bold">{project.facilityTier === 'Advance' ? '✕' : ''}</span><span>Advance</span></div>
             </div>
             <div className="px-8 mb-3 font-semibold" style={{ fontSize: '15px' }}>
               • &nbsp;<span className="underline">Camera:</span>
@@ -65,7 +55,7 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
             </div>
             
             <div className="flex-1 p-[2px]" style={{ border: '2.5px solid #000000' }}>
-              <table className="w-full border-collapse h-full" style={{ border: '1.2px solid #000000', tableLayout: 'fixed' }}>
+              <table className="w-full border-collapse" style={{ border: '1.2px solid #000000', tableLayout: 'fixed' }}>
                 <colgroup><col style={{ width: '17.5%' }} /><col style={{ width: '14%' }} /><col style={{ width: '17.5%' }} /><col style={{ width: '51%' }} /></colgroup>
                 <thead>
                   <tr className="text-center font-bold" style={{ fontSize: '16px' }}>
@@ -78,19 +68,14 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
                 <tbody>
                   <tr>
                     <td className="px-1.5 py-1 font-bold leading-tight" style={{ border: '1.2px solid #000000', fontSize: '13px' }}>
-                      <div className="flex items-center gap-1">
-                        <span className="inline-flex items-center justify-center w-3.5 h-3.5 border border-black text-[10px]">{isAnalog ? '✕' : ''}</span><span>Analog</span>
-                      </div>
-                      <div className="flex items-center gap-1 mt-0.5 text-[11.5px]">
-                        <span className="inline-flex items-center justify-center w-3.5 h-3.5 border border-black text-[10px]">{isAhd ? '✕' : ''}</span><span>AHD/SDI/CVI/TVL</span>
-                      </div>
+                      <div className="flex items-center gap-1"><span className="inline-flex items-center justify-center w-3.5 h-3.5 border border-black text-[10px]">{isAnalog ? '✕' : ''}</span><span>Analog</span></div>
+                      <div className="flex items-center gap-1 mt-0.5 text-[11.5px]"><span className="inline-flex items-center justify-center w-3.5 h-3.5 border border-black text-[10px]">{isAhd ? '✕' : ''}</span><span>AHD/SDI/CVI/TVL</span></div>
                     </td>
                     <td className="text-center font-semibold" style={{ border: '1.2px solid #000000' }} />
                     <td className="text-center font-semibold" style={{ border: '1.2px solid #000000' }} />
                     <td className="px-2 py-1" style={{ border: '1.2px solid #000000' }} />
                   </tr>
-                  {/* تم استخدام height: 100% هنا لملء المساحة المتبقية بدلاً من 745px الثابتة */}
-                  <tr style={{ height: '100%' }}>
+                  <tr>
                     <td className="text-center align-middle font-semibold" style={{ border: '1.2px solid #000000', fontSize: '14px' }}>{project.cameraTechType || 'IP'}</td>
                     <td className="text-center align-middle font-semibold tabular-nums" style={{ border: '1.2px solid #000000', fontSize: '14px' }}>{stats.indoor}</td>
                     <td className="text-center align-middle font-semibold tabular-nums" style={{ border: '1.2px solid #000000', fontSize: '14px' }}>{stats.outdoor}</td>
@@ -100,7 +85,7 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
                       ) : (
                         <div className="w-full">
                           {chunk.items.map((cam, idx) => (
-                            <div key={cam.id} className="grid items-baseline tabular-nums" style={{ gridTemplateColumns: '26px 1fr 122px', fontSize: rowFontSize, lineHeight: rowLineHeight }}>
+                            <div key={cam.id} className="grid items-baseline tabular-nums mb-1" style={{ gridTemplateColumns: '26px 1fr 122px', fontSize: rowFontSize, lineHeight: rowLineHeight }}>
                               <span className="font-bold text-black text-right pr-2">{chunk.startIndex + idx + 1}</span>
                               <span className="font-semibold text-center truncate px-1" style={{ color: '#2f5597' }}>{cam.model || '-'}</span>
                               <span className="font-semibold text-left font-mono tracking-tight" style={{ color: '#2f5597', fontSize: chunk.items.length > 40 ? '9.6px' : '10.4px' }}>{cam.serialNumber || '-'}</span>
@@ -125,12 +110,8 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
 
       {/* Final Summary Page */}
       <div ref={(el) => registerPageRef?.(cameraChunks.length, el)} dir="ltr" className="a4-portrait-sheet mx-auto bg-white shadow-md print-page-break select-text relative" style={{ padding: '68px 54px 48px 54px', color: '#0f172a', fontFamily: 'Calibri, Arial, sans-serif' }}>
-        <div className="px-6 mb-7 font-semibold" style={{ fontSize: '15px' }}>
-          • &nbsp;<span className="underline">CAMERAS</span> : ( {stats.resolutionBreakdownLine} )
-        </div>
-        <div className="px-6 mb-3 font-semibold" style={{ fontSize: '15px' }}>
-          • &nbsp;<span className="underline">Recorder:</span>
-        </div>
+        <div className="px-6 mb-7 font-semibold" style={{ fontSize: '15px' }}>• &nbsp;<span className="underline">CAMERAS</span> : ( {stats.resolutionBreakdownLine} )</div>
+        <div className="px-6 mb-3 font-semibold" style={{ fontSize: '15px' }}>• &nbsp;<span className="underline">Recorder:</span></div>
 
         <div className="p-[2px] mb-7" style={{ border: '2.5px solid #000000' }}>
           <table className="w-full border-collapse" style={{ border: '1.2px solid #000000', tableLayout: 'fixed' }}>
@@ -170,16 +151,14 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
           </table>
         </div>
 
-        <div className="px-6 mb-7 font-medium" style={{ fontSize: '15px' }}>
-          • &nbsp;Recorder Resolution: <span className="tabular-nums font-semibold">{project.recorderResolution || '1080'}</span>
-        </div>
+        <div className="px-6 mb-7 font-medium" style={{ fontSize: '15px' }}>• &nbsp;Recorder Resolution: <span className="tabular-nums font-semibold">{project.recorderResolution || '1080'}</span></div>
 
         <div className="px-6 mb-8" style={{ fontSize: '15px' }}>
           <div className="mb-3 font-medium">• &nbsp;HDD and Capacity:</div>
           <div className="pl-2 space-y-2.5">
-            {project.hdds?.map((hdd, idx) => (
+            {project.hdds?.map((hdd) => (
               <div key={hdd.id} className="flex items-center gap-3 tabular-nums">
-                <span className="w-14 font-medium">{idx === 0 ? 'NO.' : ''}</span>
+                <span className="w-14 font-medium">NO.</span>
                 <span className="inline-flex items-center justify-center w-16 h-6 border border-black font-semibold">{hdd.quantity}</span>
                 <span>- Capacity</span>
                 <span className="inline-flex items-center justify-center w-14 h-6 border border-black font-semibold">{hdd.capacityTb} TB</span>
@@ -191,11 +170,7 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
 
         <div className="px-8 mb-10" style={{ fontSize: '15px' }}>
           <div className="mb-3 font-medium">UPS:</div>
-          <div className="flex items-center gap-3 mb-5 tabular-nums">
-            <span>NO.</span>
-            <span className="inline-flex items-center justify-center w-14 h-6 border border-black font-semibold">{totalUpsCount}</span>
-          </div>
-          
+          <div className="flex items-center gap-3 mb-5 tabular-nums"><span>NO.</span><span className="inline-flex items-center justify-center w-14 h-6 border border-black font-semibold">{totalUpsCount}</span></div>
           <div className="pl-8 space-y-2" style={{ fontSize: '16px' }}>
             {project.ups && project.ups.length > 0 ? (
               project.ups.map((u, idx) => (
@@ -205,26 +180,17 @@ export const TechnicalListDoc: React.FC<Props> = ({ project, company, registerPa
                 </div>
               ))
             ) : (
-              <>
-                <div>MODEL : <span className="font-semibold">-</span></div>
-                <div className="font-mono text-[15px]">S/N : <span className="font-semibold">-</span></div>
-              </>
+              <><div>MODEL : <span className="font-semibold">-</span></div><div className="font-mono text-[15px]">S/N : <span className="font-semibold">-</span></div></>
             )}
           </div>
         </div>
 
         <div className="px-6" style={{ fontSize: '15px' }}>
           <div className="font-medium">• &nbsp;SYSTEM USER AND PASSWORD:</div>
-          <div className="pl-6 mt-1 font-medium">
-            USER: <span className="font-semibold">{project.loginId || 'admin'}</span> &amp; PASSWORD: <span className="font-semibold">{project.loginPass || '-'}</span>
-          </div>
+          <div className="pl-6 mt-1 font-medium">USER: <span className="font-semibold">{project.loginId || 'admin'}</span> &amp; PASSWORD: <span className="font-semibold">{project.loginPass || '-'}</span></div>
         </div>
 
-        {company.showStamp && (
-          <div className="absolute right-[72px] bottom-[260px]">
-            <CompanyStampSvg company={company} size={172} />
-          </div>
-        )}
+        {company.showStamp && (<div className="absolute right-[72px] bottom-[260px]"><CompanyStampSvg company={company} size={172} /></div>)}
       </div>
     </div>
   );

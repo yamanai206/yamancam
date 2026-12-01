@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { FloorPlanCanvasSvg, CAD_WIDTH, CAD_HEIGHT } from '../documents/FloorPlanCanvasSvg';
 import { PlacedCamera, ProjectData, FloorPlanSheet, ArchElement } from '../../types/project';
-import { MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, PenTool, Minus, LayoutGrid, MoveUpRight, Map, Plus } from 'lucide-react';
+import { MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, Minus, LayoutGrid, MoveUpRight, Map, Plus } from 'lucide-react';
 
 interface Props {
   project: ProjectData;
@@ -16,8 +16,11 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [rotation, setRotation] = useState<number>(0);
   
+  // استخدام useRef لضمان الحفظ المتزامن
+  const draftElementRef = useRef<ArchElement | null>(null);
+  const startPointRef = useRef<{x: number, y: number} | null>(null);
+  
   const [draftElement, setDraftElement] = useState<ArchElement | null>(null);
-  const [startPoint, setStartPoint] = useState<{x: number, y: number} | null>(null);
   
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selectedKind, setSelectedKind] = useState<'arch' | 'camera' | null>(null);
@@ -110,43 +113,51 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     }
 
     if (activeTool !== 'select') {
-      setStartPoint({ x, y });
-      // إعطاء أبعاد افتراضية لكي يظهر العنصر حتى لو تم النقر دون سحب
+      startPointRef.current = { x, y };
       const base = { id: `el-${Date.now()}`, x, y, x2: x + 50, y2: y, width: 50, height: 50, color: '#0f172a' };
-      if (activeTool === 'wall') setDraftElement({ ...base, type: 'wall', thickness: 6 });
-      else if (activeTool === 'room') setDraftElement({ ...base, type: 'room', thickness: 3, width: 100, height: 100 });
-      else if (activeTool === 'stairs') setDraftElement({ ...base, type: 'stairs', width: 70, height: 95 });
-      else if (activeTool === 'lift') setDraftElement({ ...base, type: 'lift', width: 48, height: 52 });
-      else if (activeTool === 'parking') setDraftElement({ ...base, type: 'parking', width: 52, height: 85 });
-      else if (activeTool === 'column') setDraftElement({ ...base, type: 'column', width: 18, height: 18 });
-      else if (activeTool === 'text') setDraftElement({ ...base, type: 'label', label: 'NEW TEXT' });
+      
+      let el: ArchElement;
+      if (activeTool === 'wall') el = { ...base, type: 'wall', thickness: 6 };
+      else if (activeTool === 'room') el = { ...base, type: 'room', thickness: 3, width: 100, height: 100 };
+      else if (activeTool === 'stairs') el = { ...base, type: 'stairs', width: 70, height: 95 };
+      else if (activeTool === 'lift') el = { ...base, type: 'lift', width: 48, height: 52 };
+      else if (activeTool === 'parking') el = { ...base, type: 'parking', width: 52, height: 85 };
+      else if (activeTool === 'column') el = { ...base, type: 'column', width: 18, height: 18 };
+      else el = { ...base, type: 'label', label: 'NEW TEXT' };
+
+      draftElementRef.current = el;
+      setDraftElement(el);
     }
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!draftElement || !startPoint) return;
+    if (!draftElementRef.current || !startPointRef.current) return;
     const rect = e.currentTarget.getBoundingClientRect();
     const x = ((e.clientX - rect.left) / rect.width) * CAD_WIDTH;
     const y = ((e.clientY - rect.top) / rect.height) * CAD_HEIGHT;
     
-    // تحديث الأبعاد فقط إذا تحرك الماوس مسافة كافية
-    if (draftElement.type === 'wall') {
-      setDraftElement({ ...draftElement, x2: x, y2: y });
-    } else if (['room', 'stairs', 'lift', 'parking', 'column'].includes(draftElement.type)) {
-      setDraftElement({ ...draftElement, x: Math.min(startPoint.x, x), y: Math.min(startPoint.y, y), width: Math.abs(x - startPoint.x), height: Math.abs(y - startPoint.y) });
+    const draft = draftElementRef.current;
+    if (draft.type === 'wall') draft.x2 = x, draft.y2 = y;
+    else if (['room', 'stairs', 'lift', 'parking', 'column'].includes(draft.type)) {
+      draft.x = Math.min(startPointRef.current.x, x); draft.y = Math.min(startPointRef.current.y, y);
+      draft.width = Math.abs(x - startPointRef.current.x); draft.height = Math.abs(y - startPointRef.current.y);
     }
+    setDraftElement({ ...draft }); // تحديث الواجهة
   };
 
   const handlePointerUp = () => {
-    if (draftElement && activeSheet) {
-      // إذا كانت الغرفة أو الجدار صغيراً جداً (نقرة واحدة)، نعطيه حجماً افتراضياً
-      let finalElement = { ...draftElement };
+    if (draftElementRef.current && activeSheet) {
+      const finalElement = { ...draftElementRef.current };
+      // ضمان الحد الأدنى للأبعاد إذا كانت نقرة سريعة
       if (finalElement.type === 'wall' && Math.abs(finalElement.x2! - finalElement.x) < 10) finalElement.x2 = finalElement.x + 100;
       if (finalElement.type === 'room' && (finalElement.width! < 10 || finalElement.height! < 10)) { finalElement.width = 100; finalElement.height = 100; }
       
+      // الحفظ المباشر
       updateSheet({ ...activeSheet, elements: [...activeSheet.elements, finalElement] });
     }
-    setDraftElement(null); setStartPoint(null);
+    draftElementRef.current = null;
+    startPointRef.current = null;
+    setDraftElement(null);
   };
 
   if (!activeSheet) return <div className="p-8 text-center text-slate-500">لا توجد مخططات.</div>;
@@ -165,49 +176,47 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         <div className="flex-1 overflow-y-auto p-4 space-y-6">
           {activeLayerTab === 'tools' && (
             <div className="space-y-4">
-              <h3 className="text-xs font-bold text-slate-400 uppercase">أدوات الرسم المعماري</h3>
+              <h3 className="text-xs font-bold text-slate-400 uppercase">أدوات الرسم</h3>
               <div className="grid grid-cols-2 gap-2">
-                <button onClick={() => setActiveTool('select')} className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors ${activeTool === 'select' ? 'bg-blue-600 border-blue-500 text-white shadow-lg' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><MousePointer2 className="w-5 h-5 mb-1" /> <span className="text-[10px]">تحديد</span></button>
-                <button onClick={() => setActiveTool('wall')} className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors ${activeTool === 'wall' ? 'bg-blue-600 border-blue-500 text-white shadow-lg' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><Minus className="w-5 h-5 mb-1" /> <span className="text-[10px]">جدار</span></button>
-                <button onClick={() => setActiveTool('room')} className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors ${activeTool === 'room' ? 'bg-blue-600 border-blue-500 text-white shadow-lg' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><Square className="w-5 h-5 mb-1" /> <span className="text-[10px]">غرفة</span></button>
-                <button onClick={() => setActiveTool('door')} className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors ${activeTool === 'door' ? 'bg-blue-600 border-blue-500 text-white shadow-lg' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><DoorOpen className="w-5 h-5 mb-1" /> <span className="text-[10px]">باب</span></button>
-                <button onClick={() => setActiveTool('window')} className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors ${activeTool === 'window' ? 'bg-blue-600 border-blue-500 text-white shadow-lg' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><Maximize className="w-5 h-5 mb-1" /> <span className="text-[10px]">نافذة</span></button>
-                <button onClick={() => setActiveTool('stairs')} className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors ${activeTool === 'stairs' ? 'bg-blue-600 border-blue-500 text-white shadow-lg' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><LayoutGrid className="w-5 h-5 mb-1" /> <span className="text-[10px]">درج</span></button>
-                <button onClick={() => setActiveTool('lift')} className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors ${activeTool === 'lift' ? 'bg-blue-600 border-blue-500 text-white shadow-lg' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><MoveUpRight className="w-5 h-5 mb-1" /> <span className="text-[10px]">مصعد</span></button>
-                <button onClick={() => setActiveTool('parking')} className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors ${activeTool === 'parking' ? 'bg-blue-600 border-blue-500 text-white shadow-lg' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><Map className="w-5 h-5 mb-1" /> <span className="text-[10px]">مواقف</span></button>
-                <button onClick={() => setActiveTool('column')} className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors ${activeTool === 'column' ? 'bg-blue-600 border-blue-500 text-white shadow-lg' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><div className="w-4 h-4 bg-current mb-1" /> <span className="text-[10px]">عمود</span></button>
-                <button onClick={() => setActiveTool('text')} className={`flex flex-col items-center justify-center p-3 rounded-lg border transition-colors ${activeTool === 'text' ? 'bg-blue-600 border-blue-500 text-white shadow-lg' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><Type className="w-5 h-5 mb-1" /> <span className="text-[10px]">نص</span></button>
+                <button onClick={() => setActiveTool('select')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'select' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><MousePointer2 className="w-5 h-5 mb-1" /> <span className="text-[10px]">تحديد</span></button>
+                <button onClick={() => setActiveTool('wall')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'wall' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><Minus className="w-5 h-5 mb-1" /> <span className="text-[10px]">جدار</span></button>
+                <button onClick={() => setActiveTool('room')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'room' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><Square className="w-5 h-5 mb-1" /> <span className="text-[10px]">غرفة</span></button>
+                <button onClick={() => setActiveTool('door')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'door' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><DoorOpen className="w-5 h-5 mb-1" /> <span className="text-[10px]">باب</span></button>
+                <button onClick={() => setActiveTool('window')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'window' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><Maximize className="w-5 h-5 mb-1" /> <span className="text-[10px]">نافذة</span></button>
+                <button onClick={() => setActiveTool('stairs')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'stairs' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><LayoutGrid className="w-5 h-5 mb-1" /> <span className="text-[10px]">درج</span></button>
+                <button onClick={() => setActiveTool('lift')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'lift' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><MoveUpRight className="w-5 h-5 mb-1" /> <span className="text-[10px]">مصعد</span></button>
+                <button onClick={() => setActiveTool('parking')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'parking' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><Map className="w-5 h-5 mb-1" /> <span className="text-[10px]">مواقف</span></button>
+                <button onClick={() => setActiveTool('column')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'column' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><div className="w-4 h-4 bg-current mb-1" /> <span className="text-[10px]">عمود</span></button>
+                <button onClick={() => setActiveTool('text')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'text' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><Type className="w-5 h-5 mb-1" /> <span className="text-[10px]">نص</span></button>
               </div>
             </div>
           )}
           {activeLayerTab === 'layers' && (
-            <div className="space-y-4">
-              <h3 className="text-xs font-bold text-slate-400 uppercase">إدارة الطبقات</h3>
-              <div className="space-y-2">
-                {['walls', 'openings', 'cameras', 'texts', 'notes', 'background'].map((layer) => (
-                  <label key={layer} className="flex items-center justify-between p-3 bg-slate-800 rounded-lg border border-slate-700 cursor-pointer hover:bg-slate-700"><span className="text-xs font-semibold capitalize">{layer}</span><input type="checkbox" checked={activeSheet.layerVisibility?.[layer as keyof any] !== false} onChange={() => toggleLayer(layer)} className="w-4 h-4 accent-blue-500" /></label>
-                ))}
-              </div>
+            <div className="space-y-2">
+              <h3 className="text-xs font-bold text-slate-400 uppercase mb-4">الطبقات</h3>
+              {['walls', 'openings', 'cameras', 'texts', 'notes', 'background'].map((layer) => (
+                <label key={layer} className="flex items-center justify-between p-3 bg-slate-800 rounded-lg border border-slate-700 cursor-pointer"><span className="text-xs font-semibold capitalize">{layer}</span><input type="checkbox" checked={activeSheet.layerVisibility?.[layer as keyof any] !== false} onChange={() => toggleLayer(layer)} className="w-4 h-4 accent-blue-500" /></label>
+              ))}
             </div>
           )}
           {activeLayerTab === 'floors' && (
              <div className="space-y-4">
-               <div className="flex items-center justify-between"><h3 className="text-xs font-bold text-slate-400 uppercase">الطوابق / المخططات</h3><button onClick={addNewFloor} className="text-blue-400 hover:text-blue-300 p-1 bg-slate-700 rounded"><Plus className="w-4 h-4" /></button></div>
+               <div className="flex items-center justify-between mb-2"><h3 className="text-xs font-bold text-slate-400 uppercase">الطوابق</h3><button onClick={addNewFloor} className="text-blue-400 p-1 bg-slate-700 rounded"><Plus className="w-4 h-4" /></button></div>
                <div className="space-y-2">
                  {project.floorPlans.map((sheet) => (
-                   <div key={sheet.id} onClick={() => setActiveSheetId(sheet.id)} className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer ${activeSheetId === sheet.id ? 'bg-blue-600/20 border-blue-500' : 'bg-slate-800 border-slate-700 hover:bg-slate-700'}`}><span className={`text-xs font-semibold ${activeSheetId === sheet.id ? 'text-blue-400' : ''}`}>{sheet.floorTitle}</span><button onClick={(e) => { e.stopPropagation(); deleteFloor(sheet.id); }} className="text-slate-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button></div>
+                   <div key={sheet.id} onClick={() => setActiveSheetId(sheet.id)} className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer ${activeSheetId === sheet.id ? 'bg-blue-600/20 border-blue-500' : 'bg-slate-800 border-slate-700'}`}><span className="text-xs font-semibold">{sheet.floorTitle}</span><button onClick={(e) => { e.stopPropagation(); deleteFloor(sheet.id); }} className="text-slate-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button></div>
                  ))}
                </div>
              </div>
           )}
           {activeLayerTab === 'cameras' && (
             <div className="space-y-4">
-              <h3 className="text-xs font-bold text-slate-400 uppercase">توزيع الكاميرات</h3>
-              <div className="flex items-center justify-between p-2 bg-slate-800 rounded-lg border border-slate-700 mb-4"><span className="text-xs font-semibold">إظهار تغطية الكاميرا (FOV)</span><input type="checkbox" checked={showFov} onChange={(e) => setShowFov(e.target.checked)} className="w-4 h-4 accent-blue-500" /></div>
-              <div className="space-y-2 mb-4"><label className="text-xs font-semibold text-slate-400">اتجاه الكاميرا (الزاوية)</label><input type="range" min="0" max="360" step="45" value={rotation} onChange={e => handleRotationChange(parseInt(e.target.value))} className="w-full accent-blue-500" /><div className="text-xs text-center text-slate-500">{rotation}°</div></div>
+              <h3 className="text-xs font-bold text-slate-400 uppercase">الكاميرات</h3>
+              <div className="flex items-center justify-between p-2 bg-slate-800 rounded-lg mb-4"><span className="text-xs font-semibold">إظهار التغطية</span><input type="checkbox" checked={showFov} onChange={(e) => setShowFov(e.target.checked)} className="w-4 h-4 accent-blue-500" /></div>
+              <div className="space-y-2 mb-4"><label className="text-xs font-semibold text-slate-400">الزاوية</label><input type="range" min="0" max="360" step="45" value={rotation} onChange={e => handleRotationChange(parseInt(e.target.value))} className="w-full accent-blue-500" /></div>
               {uniqueModels.map(model => {
-                const placed = getPlacedCount(model); const total = getTotalCount(model); const remaining = total - placed; const isDone = remaining <= 0;
-                return (<button key={model} onClick={() => { setActiveTool('camera'); setSelectedModel(model); }} disabled={isDone} className={`w-full flex items-center justify-between p-2 mb-2 text-sm rounded border transition-colors ${selectedModel === model && activeTool === 'camera' ? 'bg-blue-600 border-blue-500 text-white shadow-md' : isDone ? 'bg-slate-800/50 border-slate-800 text-slate-500 cursor-not-allowed' : 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'}`}><div className="flex items-center gap-2"><Camera className="w-4 h-4" /><span className="font-mono text-xs truncate max-w-[120px]" dir="ltr" title={model}>{model}</span></div><span className={`text-[10px] px-1.5 py-0.5 rounded ${isDone ? 'bg-slate-700 text-slate-500' : 'bg-blue-500 text-white'}`}>{remaining} / {total}</span></button>);
+                const placed = getPlacedCount(model); const total = getTotalCount(model); const remaining = total - placed;
+                return (<button key={model} onClick={() => { setActiveTool('camera'); setSelectedModel(model); }} disabled={remaining <= 0} className={`w-full flex items-center justify-between p-2 mb-2 text-sm rounded border ${selectedModel === model && activeTool === 'camera' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><div className="flex items-center gap-2"><Camera className="w-4 h-4" /><span className="font-mono text-xs truncate max-w-[120px]" dir="ltr">{model}</span></div><span className={`text-[10px] px-1.5 py-0.5 rounded bg-slate-700`}>{remaining} / {total}</span></button>);
               })}
             </div>
           )}
@@ -215,18 +224,15 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       </div>
 
       <div className="flex-1 relative flex flex-col bg-slate-200 min-h-0 min-w-0">
-        <div className="absolute top-4 left-4 z-10 bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-lg shadow-sm border border-slate-200 flex gap-2"><span className="text-xs font-bold text-slate-700">Active: </span><span className="text-xs font-semibold text-blue-600 uppercase">{activeTool}</span></div>
-        
         <div className="flex-1 overflow-auto p-8 flex items-start justify-center" style={{ cursor: activeTool === 'camera' || activeTool !== 'select' ? 'crosshair' : 'default' }}>
           <div className="bg-white shadow-2xl relative ring-1 ring-slate-300" style={{ width: CAD_WIDTH, height: CAD_HEIGHT, flexShrink: 0 }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={handlePointerUp}>
              <FloorPlanCanvasSvg sheet={activeSheet} showGrid={true} showFovCones={showFov} interactive={activeTool === 'select'} draftElement={draftElement} selectedId={selectedId} selectedKind={selectedKind} onMoveCamera={handleMoveCamera} onPointerDownArch={(e, el) => { if (activeTool === 'select') { setSelectedId(el.id); setSelectedKind('arch'); } }} onPointerDownCamera={(e, cam) => { if (activeTool === 'select') { setSelectedId(cam.id); setSelectedKind('camera'); } }} />
           </div>
         </div>
-        
         {selectedId && activeTool === 'select' && (
           <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2 rounded-full shadow-xl flex items-center gap-4 border border-slate-700">
              <span className="text-xs font-bold">تم تحديد عنصر</span>
-             <button onClick={() => { if (selectedKind === 'arch') updateSheet({ ...activeSheet, elements: activeSheet.elements.filter(el => el.id !== selectedId) }); else if (selectedKind === 'camera') updateSheet({ ...activeSheet, cameras: activeSheet.cameras.filter(c => c.id !== selectedId) }, true); setSelectedId(null); setSelectedKind(null); }} className="text-red-400 hover:text-red-300 hover:bg-slate-800 px-3 py-1 rounded text-xs font-bold flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> حذف</button>
+             <button onClick={() => { if (selectedKind === 'arch') updateSheet({ ...activeSheet, elements: activeSheet.elements.filter(el => el.id !== selectedId) }); else if (selectedKind === 'camera') updateSheet({ ...activeSheet, cameras: activeSheet.cameras.filter(c => c.id !== selectedId) }, true); setSelectedId(null); setSelectedKind(null); }} className="text-red-400 hover:text-red-300 px-3 py-1 rounded text-xs font-bold flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> حذف</button>
           </div>
         )}
       </div>
