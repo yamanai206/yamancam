@@ -28,11 +28,7 @@ export const InspectionReportDoc: React.FC<Props> = ({ project, company, sheetRe
       ref={sheetRef}
       dir="ltr"
       className="a4-portrait-sheet mx-auto shadow-md select-text"
-      style={{
-        background: 'linear-gradient(180deg, #cfdcf0 0%, #c6d6ec 55%, #d2def2 100%)',
-        padding: '20px 26px 18px 26px',
-        color: '#0f172a',
-      }}
+      style={{ background: 'linear-gradient(180deg, #cfdcf0 0%, #c6d6ec 55%, #d2def2 100%)', padding: '20px 26px 18px 26px', color: '#0f172a' }}
     >
       <div className="w-full text-center text-white flex flex-col items-center justify-center py-2.5 px-4 mb-1.5" style={{ backgroundColor: '#234473' }}>
         <div dir="rtl" className="font-bold tracking-normal leading-snug" style={{ fontSize: '18px', fontFamily: 'Cairo, Arial, sans-serif' }}>تقرير التفتيش علي كاميرات الانظمة الامنية</div>
@@ -47,7 +43,7 @@ export const InspectionReportDoc: React.FC<Props> = ({ project, company, sheetRe
         <div dir="rtl" className="font-bold text-[#0f172a] leading-tight pb-0.5" style={{ fontSize: '15.5px', fontFamily: 'Cairo, Arial, sans-serif' }}>الشركة المنفذة : {company.integratorArabicName}</div>
       </div>
 
-      <table className="w-full border-collapse text-center" style={{ border: '1.2px solid #0f172a', fontSize: '12px', tableLayout: 'fixed' }}>
+      <table className="w-full border-collapse text-center" style={{ border: '1.2px solid #0f172a', fontSize: '12px', tableLayout: 'fixed', boxSizing: 'border-box' }}>
         <colgroup>
           <col style={{ width: '16.5%' }} /><col style={{ width: '17%' }} /><col style={{ width: '16.5%' }} />
           <col style={{ width: '16.5%' }} /><col style={{ width: '17.5%' }} /><col style={{ width: '16%' }} />
@@ -144,9 +140,8 @@ export const InspectionReportDoc: React.FC<Props> = ({ project, company, sheetRe
         </tbody>
       </table>
 
-      {/* باقي الأقسام كما هي */}
       <div className="mt-3 p-[2px]" style={{ border: '2px solid #0f172a', backgroundColor: '#cfdcf0' }}>
-        <table className="w-full border-collapse text-center" style={{ border: '1.2px solid #0f172a', tableLayout: 'fixed' }}>
+        <table className="w-full border-collapse text-center" style={{ border: '1.2px solid #0f172a', tableLayout: 'fixed', boxSizing: 'border-box' }}>
           <colgroup><col style={{ width: '67%' }} /><col style={{ width: '33%' }} /></colgroup>
           <tbody>
             <tr style={{ backgroundColor: '#9fb8dc' }}><td colSpan={2} className="py-1 font-bold" style={{ border: '1.2px solid #0f172a', fontSize: '12.5px' }}>Maintenance Data / <span dir="rtl">بيانات الصيانة</span></td></tr>
@@ -164,7 +159,7 @@ export const InspectionReportDoc: React.FC<Props> = ({ project, company, sheetRe
         </div>
       </div>
 
-      <table className="w-full border-collapse text-center" style={{ border: '1.2px solid #0f172a', tableLayout: 'fixed', fontSize: '12px' }}>
+      <table className="w-full border-collapse text-center" style={{ border: '1.2px solid #0f172a', tableLayout: 'fixed', fontSize: '12px', boxSizing: 'border-box' }}>
         <colgroup><col style={{ width: '26%' }} /><col style={{ width: '25%' }} /><col style={{ width: '49%' }} /></colgroup>
         <tbody>
           <tr style={{ backgroundColor: '#9fb8dc' }}><td colSpan={2} className="py-1 font-bold" style={{ border: '1px solid #0f172a', fontSize: '12.5px' }}>INSPECTION / <span dir="rtl">التفتيش</span></td><td className="py-1 font-bold" style={{ border: '1px solid #0f172a', fontSize: '12.5px' }}>COMMENTS / <span dir="rtl">الملاحظات</span></td></tr>
@@ -177,19 +172,19 @@ export const InspectionReportDoc: React.FC<Props> = ({ project, company, sheetRe
 
       <div className="relative mt-4">
         <div className="p-[2px]" style={{ border: '2px solid #0f172a', backgroundColor: '#cfdcf0' }}>
-          <table className="w-full border-collapse text-center" style={{ border: '1.2px solid #0f172a', tableLayout: 'fixed' }}>
+          <table className="w-full border-collapse text-center" style={{ border: '1.2px solid #0f172a', tableLayout: 'fixed', boxSizing: 'border-box' }}>
             <colgroup><col style={{ width: '25%' }} /><col style={{ width: '43%' }} /><col style={{ width: '7%' }} /><col style={{ width: '25%' }} /></colgroup>
             <tbody>
               <tr style={{ backgroundColor: '#9fb8dc' }}><td colSpan={4} className="py-1 font-bold" style={{ border: '1.2px solid #0f172a', fontSize: '12.5px' }}>LOGIN DATA / <span dir="rtl">بيانات الدخول</span></td></tr>
               <tr style={{ backgroundColor: '#c3d3ec' }}>
                 <td className="py-2 font-bold" style={{ border: '1.2px solid #0f172a', fontSize: '13.5px', fontFamily: 'Times New Roman, serif' }}>ID</td>
-                <td className="py-2 font-bold" style={{ border: '1.2px solid #0f172a', fontSize: '14px', fontFamily: 'Times New Roman, serif' }}>{project.loginId || 'admin'}</td>
+                <td className="py-2 font-bold break-words" style={{ border: '1.2px solid #0f172a', fontSize: '14px', fontFamily: 'Times New Roman, serif' }}>{project.loginId || 'admin'}</td>
                 <td className="py-1.5" style={{ border: '1.2px solid #0f172a' }}><div className="mx-auto w-6 h-6 rounded-[3px] border border-slate-700 bg-[#d8e3f4] flex items-center justify-center font-bold text-emerald-700 text-sm">{project.approvalStatus === 'APPROVED' ? '✓' : ''}</div></td>
                 <td className="py-2 font-bold tracking-wide" style={{ border: '1.2px solid #0f172a', color: '#2b6a44', fontSize: '13.5px', fontFamily: 'Times New Roman, serif' }}>APPROVED</td>
               </tr>
               <tr style={{ backgroundColor: '#c3d3ec' }}>
                 <td className="py-2 font-bold" style={{ border: '1.2px solid #0f172a', fontSize: '13.5px', fontFamily: 'Times New Roman, serif' }}>PASS</td>
-                <td className="py-2 font-bold" style={{ border: '1.2px solid #0f172a', fontSize: '14px', fontFamily: 'Times New Roman, serif' }}>{project.loginPass || '-'}</td>
+                <td className="py-2 font-bold break-words" style={{ border: '1.2px solid #0f172a', fontSize: '14px', fontFamily: 'Times New Roman, serif' }}>{project.loginPass || '-'}</td>
                 <td className="py-1.5" style={{ border: '1.2px solid #0f172a' }}><div className="mx-auto w-6 h-6 rounded-[3px] border border-slate-700 bg-[#d8e3f4] flex items-center justify-center font-bold text-red-700 text-sm">{project.approvalStatus === 'NOT_APPROVED' ? '✓' : ''}</div></td>
                 <td className="py-2 font-bold tracking-wide" style={{ border: '1.2px solid #0f172a', color: '#c81e1e', fontSize: '13.5px', fontFamily: 'Times New Roman, serif' }}>NOT APPROVED</td>
               </tr>

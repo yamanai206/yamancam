@@ -26,7 +26,7 @@ export const ServiceReportDoc: React.FC<Props> = ({ project, company, sheetRef }
       style={{ padding: '40px 40px', color: '#0f172a', fontFamily: 'Calibri, Arial, sans-serif' }}
     >
       <div className="relative w-full">
-        <table className="w-full border-collapse" style={{ border: '2.2px solid #000000', tableLayout: 'fixed', fontSize: '12px' }}>
+        <table className="w-full border-collapse" style={{ border: '2.2px solid #000000', tableLayout: 'fixed', fontSize: '12px', boxSizing: 'border-box' }}>
           <colgroup><col style={{ width: '55%' }} /><col style={{ width: '8%' }} /><col style={{ width: '37%' }} /></colgroup>
           <tbody>
             <tr>
@@ -102,11 +102,11 @@ export const ServiceReportDoc: React.FC<Props> = ({ project, company, sheetRef }
             </tr>
           </tbody>
         </table>
-
         {company.showStamp && (
           <div className="absolute right-[24px] -bottom-[68px]"><CompanyStampSvg company={company} size={136} /></div>
         )}
       </div>
     </div>
   );
+};
 };

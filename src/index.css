@@ -1,24 +1,13 @@
 @import "tailwindcss";
 
 @layer base {
-  body {
-    font-family: 'Cairo', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-  }
-
-  code, pre, .font-mono {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  }
+  body { font-family: 'Cairo', 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif; }
+  code, pre, .font-mono { font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace; }
 }
 
-.tabular-nums {
-  font-variant-numeric: tabular-nums;
-}
+.tabular-nums { font-variant-numeric: tabular-nums; }
 
-/* 
-  أبعاد ورقة A4 الصارمة للطباعة والتصدير
-  (210mm x 297mm = 794px x 1123px)
-  لقد استخدمنا !important لمنع أي مكتبة من تغيير هذه الأبعاد أثناء التصدير
-*/
+/* أبعاد A4 صارمة جداً بدون هوامش خارجية */
 .a4-portrait-sheet {
   width: 794px !important;
   height: 1123px !important;
@@ -27,7 +16,6 @@
   position: relative !important;
   font-family: 'Cairo', 'Calibri', 'Arial', sans-serif;
   background-color: #ffffff;
-  margin: 0 auto;
 }
 
 .a4-landscape-sheet {
@@ -38,53 +26,15 @@
   position: relative !important;
   font-family: 'Cairo', 'Calibri', 'Arial', sans-serif;
   background-color: #ffffff;
-  margin: 0 auto;
 }
 
-/* تنسيقات شريط التمرير (لتعمل مع واجهة المستخدم) */
-::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
-}
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
 
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
-}
-
-/* إعدادات الطباعة المباشرة من المتصفح (Ctrl+P) */
 @media print {
-  @page {
-    margin: 0;
-    size: A4;
-  }
-
-  html, body {
-    overflow: hidden;
-    background: #ffffff !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
-
-  .no-print {
-    display: none !important;
-  }
-
-  .print-page-break {
-    page-break-after: always;
-    break-after: page;
-  }
-
-  .print-page-break:last-child {
-    page-break-after: auto;
-    break-after: auto;
-  }
+  @page { margin: 0; size: A4; }
+  html, body { overflow: hidden; background: #ffffff !important; }
+  .no-print { display: none !important; }
+  .print-page-break { page-break-after: always; break-after: page; }
 }

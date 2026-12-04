@@ -16,7 +16,6 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const [selectedModel, setSelectedModel] = useState<string>('');
   const [rotation, setRotation] = useState<number>(0);
   
-  // مراجع الحفظ الفوري لمنع مشكلة الـ Stale State
   const draftRef = useRef<ArchElement | null>(null);
   const startRef = useRef<{x: number, y: number} | null>(null);
   
@@ -30,7 +29,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const activeSheet = project.floorPlans.find(s => s.id === activeSheetId) || project.floorPlans[0];
   const uniqueModels = Array.from(new Set(project.cameras.map(c => c.model))).filter(Boolean);
 
-  const getPlacedCount = (model: string) => project.floorPlans.reduce((sum, sheet) => sum + sheet.cameras.filter(c => c.model === model).length, 0);
+  const getPlacedCount = (model: string) => project.floorPlans.reduce((sum, sheet) => sum + (sheet.cameras || []).filter(c => c.model === model).length, 0);
   const getTotalCount = (model: string) => project.cameras.filter(c => c.model === model).length;
 
   const handleRotationChange = (newRotation: number) => {
@@ -39,7 +38,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       onChange(prev => ({
         ...prev,
         floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? {
-          ...s, cameras: s.cameras.map(c => c.id === selectedId ? { ...c, rotation: newRotation } : c)
+          ...s, cameras: (s.cameras || []).map(c => c.id === selectedId ? { ...c, rotation: newRotation } : c)
         } : s)
       }));
     }
@@ -55,7 +54,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       if (!selectedModel) return alert('يرجى اختيار موديل الكاميرا أولاً.');
       const placed = getPlacedCount(selectedModel); const total = getTotalCount(selectedModel);
       if (placed >= total) return alert(`لقد قمت بتوزيع جميع كاميرات الموديل (${selectedModel}).`);
-      const placedSerials = project.floorPlans.flatMap(fp => fp.cameras.map(c => c.serialNumber));
+      const placedSerials = project.floorPlans.flatMap(fp => (fp.cameras || []).map(c => c.serialNumber));
       const availableCamera = project.cameras.find(c => c.model === selectedModel && !placedSerials.includes(c.serialNumber));
       if (!availableCamera) return alert('حدث خطأ: لم يتم العثور على كاميرا متاحة.');
       
@@ -72,7 +71,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       
       onChange(prev => ({
         ...prev,
-        floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: [...s.cameras, newCamera] } : s)
+        floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: [...(s.cameras || []), newCamera] } : s)
       }));
       return;
     }
@@ -117,14 +116,12 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     if (draftRef.current) {
       const finalElement = { ...draftRef.current };
       
-      // ضمان الحد الأدنى للأبعاد في حال النقر السريع
       if (finalElement.type === 'wall' && Math.abs((finalElement.x2 || 0) - finalElement.x) < 10) finalElement.x2 = finalElement.x + 100;
       if (finalElement.type === 'room' && (finalElement.width! < 10 || finalElement.height! < 10)) { finalElement.width = 100; finalElement.height = 100; }
       
-      // الحفظ الفوري والنهائي
       onChange(prev => ({
         ...prev,
-        floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: [...s.elements, finalElement] } : s)
+        floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: [...(s.elements || []), finalElement] } : s)
       }));
     }
     draftRef.current = null;
@@ -206,7 +203,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         <div className="flex-1 overflow-auto p-8 flex items-start justify-center" style={{ cursor: activeTool === 'camera' || activeTool !== 'select' ? 'crosshair' : 'default' }}>
           <div className="bg-white shadow-2xl relative ring-1 ring-slate-300" style={{ width: CAD_WIDTH, height: CAD_HEIGHT, flexShrink: 0 }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={handlePointerUp}>
              <FloorPlanCanvasSvg sheet={activeSheet} showGrid={true} showFovCones={showFov} interactive={activeTool === 'select'} draftElement={draftElement} selectedId={selectedId} selectedKind={selectedKind} onMoveCamera={(id, x, y) => {
-                onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: s.cameras.map(c => c.id === id ? { ...c, x, y } : c) } : s) }));
+                onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: (s.cameras || []).map(c => c.id === id ? { ...c, x, y } : c) } : s) }));
              }} onPointerDownArch={(e, el) => { if (activeTool === 'select') { setSelectedId(el.id); setSelectedKind('arch'); } }} onPointerDownCamera={(e, cam) => { if (activeTool === 'select') { setSelectedId(cam.id); setSelectedKind('camera'); } }} />
           </div>
         </div>
@@ -214,8 +211,8 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
           <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2 rounded-full shadow-xl flex items-center gap-4 border border-slate-700">
              <span className="text-xs font-bold">تم تحديد عنصر</span>
              <button onClick={() => { 
-                if (selectedKind === 'arch') onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: s.elements.filter(el => el.id !== selectedId) } : s) })); 
-                else if (selectedKind === 'camera') onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: s.cameras.filter(c => c.id !== selectedId) } : s) })); 
+                if (selectedKind === 'arch') onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: (s.elements || []).filter(el => el.id !== selectedId) } : s) })); 
+                else if (selectedKind === 'camera') onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: (s.cameras || []).filter(c => c.id !== selectedId) } : s) })); 
                 setSelectedId(null); setSelectedKind(null); 
              }} className="text-red-400 hover:text-red-300 px-3 py-1 rounded text-xs font-bold flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> حذف</button>
           </div>

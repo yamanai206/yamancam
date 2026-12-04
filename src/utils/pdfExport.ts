@@ -34,24 +34,47 @@ export async function exportElementsToPdf(
   for (let i = 0; i < normalized.length; i++) {
     const { element, orientation } = normalized[i];
     
-    // أبعاد A4 بالملليمتر
+    const widthPx = orientation === 'portrait' ? 794 : 1123;
+    const heightPx = orientation === 'portrait' ? 1123 : 794;
     const pdfWidth = orientation === 'portrait' ? 210 : 297;
     const pdfHeight = orientation === 'portrait' ? 297 : 210;
 
-    if (i > 0) pdf.addPage('a4', orientation);
+    // 1. إنشاء حاوية وهمية معزولة تماماً بأبعاد A4 صارمة
+    const tempDiv = document.createElement('div');
+    tempDiv.style.width = `${widthPx}px`;
+    tempDiv.style.height = `${heightPx}px`;
+    tempDiv.style.position = 'fixed';
+    tempDiv.style.top = '0';
+    tempDiv.style.left = '0';
+    tempDiv.style.zIndex = '-9999';
+    tempDiv.style.overflow = 'hidden';
+    tempDiv.style.backgroundColor = '#ffffff';
 
-    // التقاط الصورة بأبعادها الدقيقة جداً لمنع أي قص
-    const dataUrl = await toPng(element, {
-      quality: 1.0,
-      pixelRatio: 2, // دقة عالية للطباعة
-      cacheBust: true,
-      backgroundColor: '#ffffff',
-      width: orientation === 'portrait' ? 794 : 1123,
-      height: orientation === 'portrait' ? 1123 : 794,
-    });
+    // 2. نسخ العنصر (Clone) لمنع أي تنسيقات من الواجهة (مثل justify-center) من التأثير عليه
+    const clone = element.cloneNode(true) as HTMLElement;
+    clone.style.margin = '0';
+    clone.style.transform = 'none';
+    clone.style.width = `${widthPx}px`;
+    clone.style.height = `${heightPx}px`;
 
-    // وضع الصورة في منتصف الصفحة تماماً وبأبعاد A4 كاملة
-    pdf.addImage(dataUrl, 'PNG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
+    tempDiv.appendChild(clone);
+    document.body.appendChild(tempDiv);
+
+    try {
+      // 3. تصوير العنصر المعزول
+      const dataUrl = await toPng(tempDiv, {
+        quality: 1.0,
+        pixelRatio: 2,
+        cacheBust: true,
+        backgroundColor: '#ffffff',
+      });
+
+      if (i > 0) pdf.addPage('a4', orientation);
+      pdf.addImage(dataUrl, 'PNG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
+    } finally {
+      // 4. تنظيف الحاوية
+      document.body.removeChild(tempDiv);
+    }
   }
 
   const safeName = filename.endsWith('.pdf') ? filename : `${filename}.pdf`;
