@@ -15,31 +15,33 @@
 }
 
 /* 
-  أبعاد ورقة A4 الرسمية للطباعة بدقة 96dpi 
+  أبعاد ورقة A4 الصارمة للطباعة والتصدير
   (210mm x 297mm = 794px x 1123px)
-  تم إجبار الارتفاع الثابت (height) لمنع محرك الطباعة من ضغط أو قص المحتوى
+  لقد استخدمنا !important لمنع أي مكتبة من تغيير هذه الأبعاد أثناء التصدير
 */
 .a4-portrait-sheet {
-  width: 794px;
-  height: 1123px;
-  box-sizing: border-box;
-  overflow: hidden; /* يمنع تسريب أي محتوى خارج حدود الورقة */
-  position: relative;
+  width: 794px !important;
+  height: 1123px !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  position: relative !important;
   font-family: 'Cairo', 'Calibri', 'Arial', sans-serif;
   background-color: #ffffff;
+  margin: 0 auto;
 }
 
 .a4-landscape-sheet {
-  width: 1123px;
-  height: 794px;
-  box-sizing: border-box;
-  overflow: hidden;
-  position: relative;
+  width: 1123px !important;
+  height: 794px !important;
+  box-sizing: border-box !important;
+  overflow: hidden !important;
+  position: relative !important;
   font-family: 'Cairo', 'Calibri', 'Arial', sans-serif;
   background-color: #ffffff;
+  margin: 0 auto;
 }
 
-/* Subtle custom scrollbars for engineering workspace */
+/* تنسيقات شريط التمرير (لتعمل مع واجهة المستخدم) */
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -58,13 +60,15 @@
   background: #94a3b8;
 }
 
+/* إعدادات الطباعة المباشرة من المتصفح (Ctrl+P) */
 @media print {
   @page {
     margin: 0;
-    size: A4; /* إجبار المتصفح على استخدام مقاس A4 */
+    size: A4;
   }
 
-  body {
+  html, body {
+    overflow: hidden;
     background: #ffffff !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
@@ -72,13 +76,6 @@
 
   .no-print {
     display: none !important;
-  }
-
-  .print-only-container {
-    display: block !important;
-    padding: 0 !important;
-    margin: 0 !important;
-    background: #ffffff !important;
   }
 
   .print-page-break {

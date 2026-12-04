@@ -64,9 +64,10 @@ export const DocumentPreviewHub: React.FC<Props> = ({ project, company }) => {
     }
   };
 
-  const getWrapperStyle = (tabName: string) => {
-    if (activeTab === tabName) return { display: 'flex', justifyContent: 'center', position: 'relative' as const, width: '100%' };
-    return { position: 'absolute' as const, left: '-9999px', top: 0, opacity: 1, pointerEvents: 'none' as const, display: 'flex', justifyContent: 'center', width: '100%' };
+  // إخفاء العناصر باستخدام left:-9999px لكي تتمكن مكتبة html-to-image من قراءتها أثناء التصدير
+  const getWrapperStyle = (tabName: string): React.CSSProperties => {
+    if (activeTab === tabName) return { display: 'flex', justifyContent: 'center', position: 'relative', width: '100%' };
+    return { position: 'absolute', left: '-9999px', top: 0, opacity: 1, pointerEvents: 'none', display: 'flex', justifyContent: 'center', width: '100%' };
   };
 
   return (
@@ -92,10 +93,10 @@ export const DocumentPreviewHub: React.FC<Props> = ({ project, company }) => {
 
       <div className="bg-slate-200 p-4 lg:p-8 rounded-xl overflow-hidden min-h-[800px] relative">
         <div className="flex flex-col items-center gap-8 relative w-full h-full">
-          <div style={getWrapperStyle('inspection')} className="w-full"><InspectionReportDoc project={project} company={company} sheetRef={inspectionRef} /></div>
-          <div style={getWrapperStyle('service')} className="w-full"><ServiceReportDoc project={project} company={company} sheetRef={serviceRef} /></div>
-          <div style={getWrapperStyle('technical')} className="w-full"><TechnicalListDoc project={project} company={company} registerPageRef={(idx, el) => { technicalPagesRef.current[idx] = el; }} /></div>
-          <div style={getWrapperStyle('drawing')} className="w-full"><DrawingSheetDoc project={project} company={company} registerPageRef={(idx, el) => { drawingPagesRef.current[idx] = el; }} /></div>
+          <div style={getWrapperStyle('inspection')}><InspectionReportDoc project={project} company={company} sheetRef={inspectionRef} /></div>
+          <div style={getWrapperStyle('service')}><ServiceReportDoc project={project} company={company} sheetRef={serviceRef} /></div>
+          <div style={getWrapperStyle('technical')}><TechnicalListDoc project={project} company={company} registerPageRef={(idx, el) => { technicalPagesRef.current[idx] = el; }} /></div>
+          <div style={getWrapperStyle('drawing')}><DrawingSheetDoc project={project} company={company} registerPageRef={(idx, el) => { drawingPagesRef.current[idx] = el; }} /></div>
         </div>
       </div>
     </div>
