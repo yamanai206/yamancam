@@ -17,7 +17,8 @@ export function getFloorLegendCounts(sheet: FloorPlanSheet): Record<CameraFormTy
     WDR_BULLET_4MP_VF: 0, BULLET_2MP: 0, BULLET_4MP: 0, BULLET_COLORVU_4MP: 0, DOME_4MP: 0,
   };
 
-  for (const cam of (sheet.cameras || [])) {
+  const cams = sheet.cameras || [];
+  for (const cam of cams) {
     if (cam.type !== 'SYSTEM' && cam.type in counts) {
       counts[cam.type as CameraFormType] += 1;
     }
@@ -41,6 +42,8 @@ export const DrawingSheetDoc: React.FC<Props> = ({ project, company, sheets, reg
     <div className="flex flex-col items-center gap-6">
       {activeSheets.map((sheet, idx) => {
         const legendCounts = getFloorLegendCounts(sheet);
+        const elements = sheet.elements || [];
+        const cameras = sheet.cameras || [];
 
         return (
           <div
@@ -48,12 +51,12 @@ export const DrawingSheetDoc: React.FC<Props> = ({ project, company, sheets, reg
             ref={(el) => registerPageRef?.(idx, el)}
             dir="ltr"
             className="a4-landscape-sheet mx-auto bg-white shadow-md print-page-break select-none relative"
-            style={{ padding: '18px 20px', color: '#0f172a' }}
+            style={{ padding: '18px 20px', color: '#0f172a', boxSizing: 'border-box' }}
           >
-            <div className="w-full h-full flex p-[5px]" style={{ border: '1.5px solid #0f172a' }}>
-              <div className="flex-1 h-full relative overflow-hidden mr-2" style={{ border: '1.2px solid #0f172a' }}>
+            <div className="w-full h-full flex p-[5px]" style={{ border: '1.5px solid #0f172a', boxSizing: 'border-box' }}>
+              <div className="flex-1 h-full relative overflow-hidden mr-2" style={{ border: '1.2px solid #0f172a', boxSizing: 'border-box' }}>
                 <div className="w-full h-full">
-                  {sheet.imageDataUrl || (sheet.elements && sheet.elements.length > 0) || (sheet.cameras && sheet.cameras.length > 0) ? (
+                  {sheet.imageDataUrl || elements.length > 0 || cameras.length > 0 ? (
                     <FloorPlanCanvasSvg sheet={sheet} showGrid={false} interactive={false} />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center" style={{ backgroundImage: 'linear-gradient(to right, rgba(148,163,184,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.14) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
@@ -76,8 +79,7 @@ export const DrawingSheetDoc: React.FC<Props> = ({ project, company, sheets, reg
                 {company.showStamp && (<div className="absolute bottom-1 left-[150px] pointer-events-none"><CompanyStampSvg company={company} size={108} /></div>)}
               </div>
 
-              {/* Right-Side Title Block */}
-              <div className="w-[156px] shrink-0 h-full flex flex-col justify-between bg-white" style={{ border: '1.2px solid #0f172a' }}>
+              <div className="w-[156px] shrink-0 h-full flex flex-col justify-between bg-white" style={{ border: '1.2px solid #0f172a', boxSizing: 'border-box' }}>
                 <div>
                   <div className="text-center font-bold py-1 tracking-wide" style={{ borderBottom: '1.2px solid #0f172a', fontSize: '15px', fontFamily: 'Times New Roman, serif' }}>LEGEND:</div>
                   <table className="w-full border-collapse" style={{ tableLayout: 'fixed', fontSize: '7.4px' }}>

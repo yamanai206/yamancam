@@ -39,7 +39,6 @@ export async function exportElementsToPdf(
     const pdfWidth = orientation === 'portrait' ? 210 : 297;
     const pdfHeight = orientation === 'portrait' ? 297 : 210;
 
-    // 1. إنشاء حاوية وهمية معزولة تماماً بأبعاد A4 صارمة
     const tempDiv = document.createElement('div');
     tempDiv.style.width = `${widthPx}px`;
     tempDiv.style.height = `${heightPx}px`;
@@ -49,30 +48,34 @@ export async function exportElementsToPdf(
     tempDiv.style.zIndex = '-9999';
     tempDiv.style.overflow = 'hidden';
     tempDiv.style.backgroundColor = '#ffffff';
+    tempDiv.style.display = 'flex';
+    tempDiv.style.justifyContent = 'center';
 
-    // 2. نسخ العنصر (Clone) لمنع أي تنسيقات من الواجهة (مثل justify-center) من التأثير عليه
     const clone = element.cloneNode(true) as HTMLElement;
     clone.style.margin = '0';
     clone.style.transform = 'none';
     clone.style.width = `${widthPx}px`;
     clone.style.height = `${heightPx}px`;
+    clone.style.boxSizing = 'border-box';
 
     tempDiv.appendChild(clone);
     document.body.appendChild(tempDiv);
 
     try {
-      // 3. تصوير العنصر المعزول
+      // 🔥 skipFonts: true يحل مشكلة الـ CORS مع Google Fonts
       const dataUrl = await toPng(tempDiv, {
         quality: 1.0,
         pixelRatio: 2,
         cacheBust: true,
         backgroundColor: '#ffffff',
+        skipFonts: true, 
       });
 
       if (i > 0) pdf.addPage('a4', orientation);
       pdf.addImage(dataUrl, 'PNG', 0, 0, pdfWidth, pdfHeight, undefined, 'FAST');
+    } catch (err) {
+      console.error("Failed to export page", i, err);
     } finally {
-      // 4. تنظيف الحاوية
       document.body.removeChild(tempDiv);
     }
   }
@@ -95,6 +98,7 @@ export async function exportElementsToPngs(
       pixelRatio,
       cacheBust: true,
       backgroundColor: '#ffffff',
+      skipFonts: true,
     });
     const link = document.createElement('a');
     link.href = dataUrl;
