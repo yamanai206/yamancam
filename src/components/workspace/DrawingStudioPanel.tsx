@@ -1,7 +1,10 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { FloorPlanCanvasSvg, CAD_WIDTH, CAD_HEIGHT } from '../documents/FloorPlanCanvasSvg';
 import { PlacedCamera, ProjectData, FloorPlanSheet, ArchElement } from '../../types/project';
-import { MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, Minus, LayoutGrid, MoveUpRight, Map, Plus } from 'lucide-react';
+import { 
+  MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, Minus, 
+  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw 
+} from 'lucide-react';
 
 interface Props {
   project: ProjectData;
@@ -32,16 +35,79 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const getPlacedCount = (model: string) => project.floorPlans.reduce((sum, sheet) => sum + (sheet.cameras || []).filter(c => c.model === model).length, 0);
   const getTotalCount = (model: string) => project.cameras.filter(c => c.model === model).length;
 
+  // دالة إعادة الترقيم التسلسلي للكاميرات في كافة المخططات
+  const renumberCameras = (plans: FloorPlanSheet[]) => {
+    let counter = 1;
+    return plans.map(sheet => ({
+      ...sheet,
+      cameras: (sheet.cameras || []).map(cam => {
+        const updatedCam = { ...cam, label: counter.toString() };
+        counter++;
+        return updatedCam;
+      })
+    }));
+  };
+
   const handleRotationChange = (newRotation: number) => {
     setRotation(newRotation);
     if (selectedKind === 'camera' && selectedId) {
-      onChange(prev => ({
-        ...prev,
-        floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? {
-          ...s, cameras: (s.cameras || []).map(c => c.id === selectedId ? { ...c, rotation: newRotation } : c)
-        } : s)
-      }));
+      updateSelectedElement({ rotation: newRotation });
     }
+  };
+
+  const updateSelectedElement = (updates: any) => {
+    onChange(prev => ({
+      ...prev,
+      floorPlans: prev.floorPlans.map(s => {
+        if (s.id !== activeSheet.id) return s;
+        if (selectedKind === 'arch') {
+          return { ...s, elements: (s.elements || []).map(el => el.id === selectedId ? { ...el, ...updates } : el) };
+        } else {
+          return { ...s, cameras: (s.cameras || []).map(c => c.id === selectedId ? { ...c, ...updates } : c) };
+        }
+      })
+    }));
+  };
+
+  const rotateSelected = (delta: number) => {
+    if (selectedKind === 'camera') {
+      const cam = activeSheet.cameras.find(c => c.id === selectedId);
+      if (cam) updateSelectedElement({ rotation: ((cam.rotation || 0) + delta) % 360 });
+    } else {
+      const el = activeSheet.elements.find(e => e.id === selectedId);
+      if (el) updateSelectedElement({ rotation: ((el.rotation || 0) + delta) % 360 });
+    }
+  };
+
+  const resizeSelected = (delta: number) => {
+    if (selectedKind !== 'arch') return;
+    const el = activeSheet.elements.find(e => e.id === selectedId);
+    if (!el) return;
+    if (el.type === 'wall') {
+      updateSelectedElement({ thickness: Math.max(1, (el.thickness || 5) + delta) });
+    } else {
+      updateSelectedElement({
+        width: Math.max(10, (el.width || 50) + delta),
+        height: Math.max(10, (el.height || 50) + delta)
+      });
+    }
+  };
+
+  const deleteSelected = () => {
+    onChange(prev => {
+      let newPlans = prev.floorPlans.map(s => {
+        if (s.id !== activeSheet.id) return s;
+        if (selectedKind === 'arch') {
+          return { ...s, elements: (s.elements || []).filter(el => el.id !== selectedId) };
+        } else {
+          return { ...s, cameras: (s.cameras || []).filter(c => c.id !== selectedId) };
+        }
+      });
+      if (selectedKind === 'camera') newPlans = renumberCameras(newPlans);
+      return { ...prev, floorPlans: newPlans };
+    });
+    setSelectedId(null);
+    setSelectedKind(null);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -64,15 +130,15 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         y: (y / CAD_HEIGHT) * 100, 
         type: availableCamera.cameraForm || 'WDR_DOME_4MP', 
         rotation: rotation, 
-        label: '', 
+        label: '', // سيتم تعبئته بواسطة renumberCameras
         model: selectedModel, 
         serialNumber: availableCamera.serialNumber 
       };
       
-      onChange(prev => ({
-        ...prev,
-        floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: [...(s.cameras || []), newCamera] } : s)
-      }));
+      onChange(prev => {
+        const newPlans = prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: [...(s.cameras || []), newCamera] } : s);
+        return { ...prev, floorPlans: renumberCameras(newPlans) };
+      });
       return;
     }
 
@@ -201,7 +267,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
             <div className="space-y-4">
               <h3 className="text-xs font-bold text-slate-400 uppercase">الكاميرات</h3>
               <div className="flex items-center justify-between p-2 bg-slate-800 rounded-lg mb-4"><span className="text-xs font-semibold">إظهار التغطية</span><input type="checkbox" checked={showFov} onChange={(e) => setShowFov(e.target.checked)} className="w-4 h-4 accent-blue-500" /></div>
-              <div className="space-y-2 mb-4"><label className="text-xs font-semibold text-slate-400">الزاوية</label><input type="range" min="0" max="360" step="45" value={rotation} onChange={e => handleRotationChange(parseInt(e.target.value))} className="w-full accent-blue-500" /></div>
+              <div className="space-y-2 mb-4"><label className="text-xs font-semibold text-slate-400">الزاوية</label><input type="range" min="0" max="360" step="15" value={rotation} onChange={e => handleRotationChange(parseInt(e.target.value))} className="w-full accent-blue-500" /></div>
               {uniqueModels.map(model => {
                 const placed = getPlacedCount(model); const total = getTotalCount(model); const remaining = total - placed;
                 return (<button key={model} onClick={() => { setActiveTool('camera'); setSelectedModel(model); }} disabled={remaining <= 0} className={`w-full flex items-center justify-between p-2 mb-2 text-sm rounded border ${selectedModel === model && activeTool === 'camera' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><div className="flex items-center gap-2"><Camera className="w-4 h-4" /><span className="font-mono text-xs truncate max-w-[120px]" dir="ltr">{model}</span></div><span className={`text-[10px] px-1.5 py-0.5 rounded bg-slate-700`}>{remaining} / {total}</span></button>);
@@ -216,17 +282,35 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
           <div className="bg-white shadow-2xl relative ring-1 ring-slate-300" style={{ width: CAD_WIDTH, height: CAD_HEIGHT, flexShrink: 0 }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={handlePointerUp}>
              <FloorPlanCanvasSvg sheet={activeSheet} showGrid={true} showFovCones={showFov} interactive={activeTool === 'select'} draftElement={draftElement} selectedId={selectedId} selectedKind={selectedKind} onMoveCamera={(id, x, y) => {
                 onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: (s.cameras || []).map(c => c.id === id ? { ...c, x, y } : c) } : s) }));
-             }} onMoveArch={handleMoveArch} onPointerDownArch={(e, el) => { if (activeTool === 'select') { setSelectedId(el.id); setSelectedKind('arch'); } }} onPointerDownCamera={(e, cam) => { if (activeTool === 'select') { setSelectedId(cam.id); setSelectedKind('camera'); } }} />
+             }} onMoveArch={handleMoveArch} onPointerDownArch={(e, el) => { if (activeTool === 'select') { setSelectedId(el.id); setSelectedKind('arch'); setRotation(el.rotation || 0); } }} onPointerDownCamera={(e, cam) => { if (activeTool === 'select') { setSelectedId(cam.id); setSelectedKind('camera'); setRotation(cam.rotation || 0); } }} />
           </div>
         </div>
+        
+        {/* شريط الأدوات السفلي للعنصر المحدد */}
         {selectedId && activeTool === 'select' && (
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2 rounded-full shadow-xl flex items-center gap-4 border border-slate-700">
-             <span className="text-xs font-bold">تم تحديد عنصر</span>
-             <button onClick={() => { 
-                if (selectedKind === 'arch') onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: (s.elements || []).filter(el => el.id !== selectedId) } : s) })); 
-                else if (selectedKind === 'camera') onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: (s.cameras || []).filter(c => c.id !== selectedId) } : s) })); 
-                setSelectedId(null); setSelectedKind(null); 
-             }} className="text-red-400 hover:text-red-300 px-3 py-1 rounded text-xs font-bold flex items-center gap-1"><Trash2 className="w-3.5 h-3.5" /> حذف</button>
+          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2 rounded-xl shadow-xl flex items-center gap-3 border border-slate-700 whitespace-nowrap">
+             <span className="text-xs font-bold text-slate-300">تم تحديد عنصر</span>
+             
+             {/* أدوات التدوير */}
+             <div className="flex items-center gap-1 border-x border-slate-700 px-3">
+                <span className="text-[10px] text-slate-400">تدوير</span>
+                <button onClick={() => rotateSelected(-15)} className="p-1 hover:bg-slate-700 rounded" title="تدوير لليسار"><RotateCcw className="w-4 h-4 text-blue-400"/></button>
+                <button onClick={() => rotateSelected(15)} className="p-1 hover:bg-slate-700 rounded" title="تدوير لليمين"><RotateCw className="w-4 h-4 text-blue-400"/></button>
+             </div>
+
+             {/* أدوات التكبير والتصغير */}
+             {selectedKind === 'arch' && (
+                <div className="flex items-center gap-1 border-l border-slate-700 pl-3 pr-2">
+                    <span className="text-[10px] text-slate-400">حجم</span>
+                    <button onClick={() => resizeSelected(-5)} className="p-1 hover:bg-slate-700 rounded" title="تصغير"><Minus className="w-4 h-4 text-emerald-400"/></button>
+                    <button onClick={() => resizeSelected(5)} className="p-1 hover:bg-slate-700 rounded" title="تكبير"><Plus className="w-4 h-4 text-emerald-400"/></button>
+                </div>
+             )}
+
+             {/* الحذف */}
+             <button onClick={deleteSelected} className="text-red-400 hover:text-red-300 px-3 py-1 rounded hover:bg-slate-800 text-xs font-bold flex items-center gap-1 ml-2">
+               <Trash2 className="w-3.5 h-3.5" /> حذف
+             </button>
           </div>
         )}
       </div>
