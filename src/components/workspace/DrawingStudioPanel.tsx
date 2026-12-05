@@ -83,6 +83,8 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       let el: ArchElement;
       if (activeTool === 'wall') el = { ...base, type: 'wall', thickness: 6 };
       else if (activeTool === 'room') el = { ...base, type: 'room', thickness: 3 };
+      else if (activeTool === 'door') el = { ...base, type: 'door', width: 40, rotation: 0 };
+      else if (activeTool === 'window') el = { ...base, type: 'window', width: 60, rotation: 0 };
       else if (activeTool === 'stairs') el = { ...base, type: 'stairs', width: 70, height: 95 };
       else if (activeTool === 'lift') el = { ...base, type: 'lift', width: 48, height: 52 };
       else if (activeTool === 'parking') el = { ...base, type: 'parking', width: 52, height: 85 };
@@ -127,6 +129,16 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     draftRef.current = null;
     startRef.current = null;
     setDraftElement(null);
+  };
+
+  const handleMoveArch = (id: string, newX: number, newY: number) => {
+    onChange(prev => ({
+      ...prev,
+      floorPlans: prev.floorPlans.map(s => {
+        if (s.id !== activeSheet.id) return s;
+        return { ...s, elements: (s.elements || []).map(el => el.id === id ? { ...el, x: newX, y: newY } : el) };
+      })
+    }));
   };
 
   if (!activeSheet) return <div className="p-8 text-center text-slate-500">لا توجد مخططات مضافة.</div>;
@@ -204,7 +216,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
           <div className="bg-white shadow-2xl relative ring-1 ring-slate-300" style={{ width: CAD_WIDTH, height: CAD_HEIGHT, flexShrink: 0 }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={handlePointerUp}>
              <FloorPlanCanvasSvg sheet={activeSheet} showGrid={true} showFovCones={showFov} interactive={activeTool === 'select'} draftElement={draftElement} selectedId={selectedId} selectedKind={selectedKind} onMoveCamera={(id, x, y) => {
                 onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: (s.cameras || []).map(c => c.id === id ? { ...c, x, y } : c) } : s) }));
-             }} onPointerDownArch={(e, el) => { if (activeTool === 'select') { setSelectedId(el.id); setSelectedKind('arch'); } }} onPointerDownCamera={(e, cam) => { if (activeTool === 'select') { setSelectedId(cam.id); setSelectedKind('camera'); } }} />
+             }} onMoveArch={handleMoveArch} onPointerDownArch={(e, el) => { if (activeTool === 'select') { setSelectedId(el.id); setSelectedKind('arch'); } }} onPointerDownCamera={(e, cam) => { if (activeTool === 'select') { setSelectedId(cam.id); setSelectedKind('camera'); } }} />
           </div>
         </div>
         {selectedId && activeTool === 'select' && (

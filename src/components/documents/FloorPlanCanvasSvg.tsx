@@ -46,49 +46,48 @@ interface Props {
   onPointerDownHandle?: (e: React.PointerEvent, el: ArchElement, handle: 'start' | 'end') => void;
   onPointerDownCamera?: (e: React.PointerEvent, cam: PlacedCamera) => void;
   onMoveCamera?: (id: string, x: number, y: number) => void;
+  onMoveArch?: (id: string, x: number, y: number) => void;
 }
 
 function renderCameraSvgShape(type: PlacedSymbolType, rotation: number, showFov: boolean) {
-    // ... (نفس كود أشكال الكاميرات، سأضعه مختصراً هنا لتوفير المساحة، الكود الأصلي سليم)
-    if (type === 'SYSTEM') {
-        return (<g><rect x={-30} y={-11} width={60} height={22} rx={2} fill="#ffffff" stroke="#dc2626" strokeWidth={1.8} /><text x={0} y={4} textAnchor="middle" fill="#0f172a" fontSize={11} fontWeight={800} fontFamily="Arial, sans-serif">SYSTEM</text></g>);
-    }
-    const isDome = type === 'WDR_DOME_4MP' || type === 'WDR_DOME_4MP_VF' || type === 'DOME_2MP' || type === 'DOME_4MP';
-    const isVf = type === 'WDR_DOME_4MP_VF' || type === 'WDR_BULLET_4MP_VF';
-    const fovFill = isVf ? 'rgba(124,58,237,0.13)' : type === 'DOME_2MP' ? 'rgba(220,38,38,0.12)' : 'rgba(29,78,216,0.12)';
-    const fovStroke = isVf ? 'rgba(124,58,237,0.45)' : type === 'DOME_2MP' ? 'rgba(220,38,38,0.35)' : 'rgba(29,78,216,0.35)';
-    const fovCone = showFov ? (<path d={ isDome ? (isVf ? 'M 0 0 L -22 -74 A 78 78 0 0 1 22 -74 Z' : 'M 0 0 L -24 -56 A 60 60 0 0 1 24 -56 Z') : (isVf ? 'M 12 0 L 88 -24 A 92 92 0 0 1 88 24 Z' : 'M 10 0 L 66 -26 A 70 70 0 0 1 66 26 Z') } fill={fovFill} stroke={fovStroke} strokeWidth={0.9} strokeDasharray="3 2" pointerEvents="none" />) : null;
+  if (type === 'SYSTEM') {
+    return (<g><rect x={-30} y={-11} width={60} height={22} rx={2} fill="#ffffff" stroke="#dc2626" strokeWidth={1.8} /><text x={0} y={4} textAnchor="middle" fill="#0f172a" fontSize={11} fontWeight={800} fontFamily="Arial, sans-serif">SYSTEM</text></g>);
+  }
+  const isDome = type === 'WDR_DOME_4MP' || type === 'WDR_DOME_4MP_VF' || type === 'DOME_2MP' || type === 'DOME_4MP';
+  const isVf = type === 'WDR_DOME_4MP_VF' || type === 'WDR_BULLET_4MP_VF';
+  const fovFill = isVf ? 'rgba(124,58,237,0.13)' : type === 'DOME_2MP' ? 'rgba(220,38,38,0.12)' : 'rgba(29,78,216,0.12)';
+  const fovStroke = isVf ? 'rgba(124,58,237,0.45)' : type === 'DOME_2MP' ? 'rgba(220,38,38,0.35)' : 'rgba(29,78,216,0.35)';
+  const fovCone = showFov ? (<path d={ isDome ? (isVf ? 'M 0 0 L -22 -74 A 78 78 0 0 1 22 -74 Z' : 'M 0 0 L -24 -56 A 60 60 0 0 1 24 -56 Z') : (isVf ? 'M 12 0 L 88 -24 A 92 92 0 0 1 88 24 Z' : 'M 10 0 L 66 -26 A 70 70 0 0 1 66 26 Z') } fill={fovFill} stroke={fovStroke} strokeWidth={0.9} strokeDasharray="3 2" pointerEvents="none" />) : null;
 
-    if (isDome) {
-        if (type === 'WDR_DOME_4MP_VF') return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={15.2} fill="#f5f3ff" stroke="#7c3aed" strokeWidth={1.7} strokeDasharray="4 1.5" /><circle cx={0} cy={0} r={11.8} fill="#ffffff" stroke="#dc2626" strokeWidth={1.6} /><circle cx={0} cy={0} r={8.2} fill="#0284c7" /><path d="M 0 -14.5 L 5.5 -4 L -5.5 -4 Z" fill="#ffffff" opacity={0.94} /><circle cx={0} cy={0} r={4} fill="none" stroke="#ffffff" strokeWidth={1.2} /><circle cx={0} cy={0} r={1.6} fill="#7c3aed" /></g>);
-        if (type === 'WDR_DOME_4MP') return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={14} fill="#ffffff" stroke="#dc2626" strokeWidth={2} /><circle cx={0} cy={0} r={11.4} fill="none" stroke="#38bdf8" strokeWidth={1.1} /><circle cx={0} cy={0} r={9.2} fill="#1d4ed8" /><path d="M 0 -13.5 L 5.5 -3.5 L -5.5 -3.5 Z" fill="#ffffff" opacity={0.92} /><circle cx={0} cy={0} r={2.8} fill="#ffffff" /></g>);
-        const ringColor = type === 'DOME_4MP' ? '#1d4ed8' : '#dc2626'; const fillColor = type === 'DOME_4MP' ? '#1d4ed8' : '#dc2626'; const innerBg = type === 'DOME_4MP' ? '#dbeafe' : '#fee2e2';
-        return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={14} fill={innerBg} stroke={ringColor} strokeWidth={2} /><circle cx={0} cy={0} r={9.5} fill={fillColor} /><path d="M 0 -13.5 L 5.5 -3.5 L -5.5 -3.5 Z" fill="#ffffff" opacity={0.9} /><circle cx={0} cy={0} r={2.8} fill="#ffffff" /></g>);
-    }
-    if (type === 'WDR_BULLET_4MP_VF') return (<g transform={`rotate(${rotation})`}>{fovCone}<line x1={-15} y1={0} x2={-10} y2={0} stroke="#7c3aed" strokeWidth={2.1} /><line x1={-15} y1={-6} x2={-15} y2={6} stroke="#7c3aed" strokeWidth={2.1} /><rect x={-10} y={-7.5} width={16.5} height={15} rx={1.5} fill="#f5f3ff" stroke="#7c3aed" strokeWidth={1.8} /><rect x={0.2} y={-7.5} width={3.6} height={15} fill="#dc2626" /><circle cx={-4.6} cy={0} r={2.2} fill="#0284c7" /><polygon points="6.5,-5.5 15,-9 15,9 6.5,5.5" fill="#ffffff" stroke="#dc2626" strokeWidth={1.7} /></g>);
-    let bodyFill = '#1e1b6b'; let strokeColor = '#0f172a';
-    if (type === 'WDR_BULLET_4MP') { bodyFill = '#ffffff'; strokeColor = '#dc2626'; } else if (type === 'BULLET_2MP') { bodyFill = '#111827'; strokeColor = '#111827'; } else if (type === 'BULLET_4MP') { bodyFill = '#1d4ed8'; strokeColor = '#dc2626'; }
-    return (<g transform={`rotate(${rotation})`}>{fovCone}<line x1={-13} y1={0} x2={-7} y2={0} stroke={strokeColor} strokeWidth={2.2} /><line x1={-13} y1={-6} x2={-13} y2={6} stroke={strokeColor} strokeWidth={2.2} /><rect x={-7} y={-7} width={14} height={14} rx={1.5} fill={bodyFill} stroke={strokeColor} strokeWidth={1.8} /><polygon points="7,-5 14,-8 14,8 7,5" fill={bodyFill} stroke={strokeColor} strokeWidth={1.6} />{type === 'WDR_BULLET_4MP' && <circle cx={0} cy={0} r={2.2} fill="#0284c7" />}{type === 'BULLET_COLORVU_4MP' && <circle cx={0} cy={0} r={2.2} fill="#60a5fa" />}</g>);
+  if (isDome) {
+    if (type === 'WDR_DOME_4MP_VF') return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={15.2} fill="#f5f3ff" stroke="#7c3aed" strokeWidth={1.7} strokeDasharray="4 1.5" /><circle cx={0} cy={0} r={11.8} fill="#ffffff" stroke="#dc2626" strokeWidth={1.6} /><circle cx={0} cy={0} r={8.2} fill="#0284c7" /><path d="M 0 -14.5 L 5.5 -4 L -5.5 -4 Z" fill="#ffffff" opacity={0.94} /><circle cx={0} cy={0} r={4} fill="none" stroke="#ffffff" strokeWidth={1.2} /><circle cx={0} cy={0} r={1.6} fill="#7c3aed" /></g>);
+    if (type === 'WDR_DOME_4MP') return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={14} fill="#ffffff" stroke="#dc2626" strokeWidth={2} /><circle cx={0} cy={0} r={11.4} fill="none" stroke="#38bdf8" strokeWidth={1.1} /><circle cx={0} cy={0} r={9.2} fill="#1d4ed8" /><path d="M 0 -13.5 L 5.5 -3.5 L -5.5 -3.5 Z" fill="#ffffff" opacity={0.92} /><circle cx={0} cy={0} r={2.8} fill="#ffffff" /></g>);
+    const ringColor = type === 'DOME_4MP' ? '#1d4ed8' : '#dc2626'; const fillColor = type === 'DOME_4MP' ? '#1d4ed8' : '#dc2626'; const innerBg = type === 'DOME_4MP' ? '#dbeafe' : '#fee2e2';
+    return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={14} fill={innerBg} stroke={ringColor} strokeWidth={2} /><circle cx={0} cy={0} r={9.5} fill={fillColor} /><path d="M 0 -13.5 L 5.5 -3.5 L -5.5 -3.5 Z" fill="#ffffff" opacity={0.9} /><circle cx={0} cy={0} r={2.8} fill="#ffffff" /></g>);
+  }
+  if (type === 'WDR_BULLET_4MP_VF') return (<g transform={`rotate(${rotation})`}>{fovCone}<line x1={-15} y1={0} x2={-10} y2={0} stroke="#7c3aed" strokeWidth={2.1} /><line x1={-15} y1={-6} x2={-15} y2={6} stroke="#7c3aed" strokeWidth={2.1} /><rect x={-10} y={-7.5} width={16.5} height={15} rx={1.5} fill="#f5f3ff" stroke="#7c3aed" strokeWidth={1.8} /><rect x={0.2} y={-7.5} width={3.6} height={15} fill="#dc2626" /><circle cx={-4.6} cy={0} r={2.2} fill="#0284c7" /><polygon points="6.5,-5.5 15,-9 15,9 6.5,5.5" fill="#ffffff" stroke="#dc2626" strokeWidth={1.7} /></g>);
+  let bodyFill = '#1e1b6b'; let strokeColor = '#0f172a';
+  if (type === 'WDR_BULLET_4MP') { bodyFill = '#ffffff'; strokeColor = '#dc2626'; } else if (type === 'BULLET_2MP') { bodyFill = '#111827'; strokeColor = '#111827'; } else if (type === 'BULLET_4MP') { bodyFill = '#1d4ed8'; strokeColor = '#dc2626'; }
+  return (<g transform={`rotate(${rotation})`}>{fovCone}<line x1={-13} y1={0} x2={-7} y2={0} stroke={strokeColor} strokeWidth={2.2} /><line x1={-13} y1={-6} x2={-13} y2={6} stroke={strokeColor} strokeWidth={2.2} /><rect x={-7} y={-7} width={14} height={14} rx={1.5} fill={bodyFill} stroke={strokeColor} strokeWidth={1.8} /><polygon points="7,-5 14,-8 14,8 7,5" fill={bodyFill} stroke={strokeColor} strokeWidth={1.6} />{type === 'WDR_BULLET_4MP' && <circle cx={0} cy={0} r={2.2} fill="#0284c7" />}{type === 'BULLET_COLORVU_4MP' && <circle cx={0} cy={0} r={2.2} fill="#60a5fa" />}</g>);
 }
 
 function renderArchElement(
   el: ArchElement, isSelected: boolean, interactive: boolean,
   onPointerDownArch?: (e: React.PointerEvent, el: ArchElement) => void,
-  onPointerDownHandle?: (e: React.PointerEvent, el: ArchElement, handle: 'start' | 'end') => void,
   onDoubleClickArch?: (e: React.MouseEvent, el: ArchElement) => void,
   showRoomText = true
 ) {
   const stroke = isSelected ? '#2563eb' : el.color || '#0f172a';
   const cursorClass = interactive ? 'cursor-move' : '';
   const downHandler = interactive && onPointerDownArch ? (e: React.PointerEvent) => onPointerDownArch(e, el) : undefined;
-  
+  const dblClickHandler = interactive && onDoubleClickArch ? (e: React.MouseEvent) => onDoubleClickArch(e, el) : undefined;
+
   if (el.type === 'wall') {
     const x2 = el.x2 ?? el.x + 100; const y2 = el.y2 ?? el.y; const thickness = el.thickness || 5;
     return (
       <g key={el.id} className={cursorClass} onPointerDown={downHandler}>
         {interactive && <line x1={el.x} y1={el.y} x2={x2} y2={y2} stroke="transparent" strokeWidth={16} />}
         <line x1={el.x} y1={el.y} x2={x2} y2={y2} stroke={stroke} strokeWidth={thickness} strokeLinecap="square" />
-        {isSelected && interactive && (<><circle cx={el.x} cy={el.y} r={6} fill="#ffffff" stroke="#2563eb" strokeWidth={2} className="cursor-crosshair" onPointerDown={(e) => onPointerDownHandle?.(e, el, 'start')} /><circle cx={x2} cy={y2} r={6} fill="#ffffff" stroke="#2563eb" strokeWidth={2} className="cursor-crosshair" onPointerDown={(e) => onPointerDownHandle?.(e, el, 'end')} /></>)}
       </g>
     );
   }
@@ -96,7 +95,7 @@ function renderArchElement(
   if (el.type === 'room') {
     const w = Math.max(10, el.width || 120); const h = Math.max(10, el.height || 90); const lines = (el.label || '').split('\n').filter(Boolean); const fontSize = el.fontSize || 12;
     return (
-      <g key={el.id} className={cursorClass} onPointerDown={downHandler}>
+      <g key={el.id} className={cursorClass} onPointerDown={downHandler} onDoubleClick={dblClickHandler}>
         <rect x={el.x} y={el.y} width={w} height={h} fill={isSelected ? 'rgba(37, 99, 235, 0.06)' : 'rgba(248, 250, 252, 0.5)'} stroke={stroke} strokeWidth={el.thickness || 3} />
         {showRoomText && lines.map((line, idx) => (<text key={idx} x={el.x + w / 2} y={el.y + h / 2 + (idx - (lines.length - 1) / 2) * (fontSize + 3) + 4} textAnchor="middle" fill="#0f172a" fontSize={fontSize} fontWeight={700} fontFamily="Arial, Cairo, sans-serif" pointerEvents="none">{line}</text>))}
       </g>
@@ -148,7 +147,7 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
   sheet, showGrid = false, showFovCones = false, interactive = false,
   layerVisibility, lockedLayers, selectedId = null, selectedKind = null,
   draftElement = null, onPointerDownArch, onDoubleClickArch,
-  onPointerDownHandle, onPointerDownCamera, onMoveCamera
+  onPointerDownCamera, onMoveCamera, onMoveArch
 }) => {
   const elements = sheet.elements || [];
   const imageOpacity = sheet.imageOpacity ?? 1;
@@ -158,27 +157,81 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
   const camerasLocked = Boolean(resolvedLocks.cameras);
 
   const svgRef = useRef<SVGSVGElement>(null);
+  
+  // حالة السحب
   const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [draggingArch, setDraggingArch] = useState<{id: string, startX: number, startY: number, initialX: number, initialY: number} | null>(null);
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!draggingId || !onMoveCamera || !svgRef.current) return;
+    if (!svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
-    const xPct = ((e.clientX - rect.left) / rect.width) * 100;
-    const yPct = ((e.clientY - rect.top) / rect.height) * 100;
-    onMoveCamera(draggingId, Math.max(0, Math.min(100, xPct)), Math.max(0, Math.min(100, yPct)));
+
+    // سحب الكاميرات
+    if (draggingId && onMoveCamera) {
+      const xPct = ((e.clientX - rect.left) / rect.width) * 100;
+      const yPct = ((e.clientY - rect.top) / rect.height) * 100;
+      onMoveCamera(draggingId, Math.max(0, Math.min(100, xPct)), Math.max(0, Math.min(100, yPct)));
+    }
+
+    // سحب العناصر المعمارية (الجدران، الأبواب...)
+    if (draggingArch && onMoveArch) {
+      const scaleX = rect.width / CAD_WIDTH;
+      const scaleY = rect.height / CAD_HEIGHT;
+      const dx = (e.clientX - draggingArch.startX) / scaleX;
+      const dy = (e.clientY - draggingArch.startY) / scaleY;
+      
+      const newX = draggingArch.initialX + dx;
+      const newY = draggingArch.initialY + dy;
+      
+      onMoveArch(draggingArch.id, newX, newY);
+    }
   };
 
   return (
-    <svg ref={svgRef} viewBox={`0 0 ${CAD_WIDTH} ${CAD_HEIGHT}`} preserveAspectRatio="xMidYMid meet" className="w-full h-full block select-none" style={{ backgroundColor: '#ffffff' }} onPointerMove={handlePointerMove} onPointerUp={() => setDraggingId(null)} onPointerLeave={() => setDraggingId(null)}>
-      {showGrid && (<defs><pattern id="cad-grid-sm" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e2e8f0" strokeWidth="0.6" /></pattern><pattern id="cad-grid-lg" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="url(#cad-grid-sm)" /><path d="M 100 0 L 0 0 0 100" fill="none" stroke="#cbd5e1" strokeWidth="1" /></pattern></defs>)}
+    <svg
+      ref={svgRef}
+      viewBox={`0 0 ${CAD_WIDTH} ${CAD_HEIGHT}`}
+      preserveAspectRatio="xMidYMid meet"
+      className="w-full h-full block select-none"
+      style={{ backgroundColor: '#ffffff' }}
+      onPointerMove={handlePointerMove}
+      onPointerUp={() => { setDraggingId(null); setDraggingArch(null); }}
+      onPointerLeave={() => { setDraggingId(null); setDraggingArch(null); }}
+    >
+      {showGrid && (
+        <defs>
+          <pattern id="cad-grid-sm" width="20" height="20" patternUnits="userSpaceOnUse">
+            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e2e8f0" strokeWidth="0.6" />
+          </pattern>
+          <pattern id="cad-grid-lg" width="100" height="100" patternUnits="userSpaceOnUse">
+            <rect width="100" height="100" fill="url(#cad-grid-sm)" />
+            <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#cbd5e1" strokeWidth="1" />
+          </pattern>
+        </defs>
+      )}
       {showGrid && <rect width={CAD_WIDTH} height={CAD_HEIGHT} fill="url(#cad-grid-lg)" />}
-      {sheet.imageDataUrl && resolvedVisibility.background && (<image href={sheet.imageDataUrl} x={20} y={15} width={CAD_WIDTH - 40} height={CAD_HEIGHT - 55} preserveAspectRatio="xMidYMid meet" opacity={imageOpacity} pointerEvents="none" />)}
-      
+
+      {sheet.imageDataUrl && resolvedVisibility.background && (
+        <image href={sheet.imageDataUrl} x={20} y={15} width={CAD_WIDTH - 40} height={CAD_HEIGHT - 55} preserveAspectRatio="xMidYMid meet" opacity={imageOpacity} pointerEvents="none" />
+      )}
+
       <g>
         {visibleElements.map((el) => {
           const elLayer = getArchElementLayer(el);
           const elInteractive = interactive && !resolvedLocks[elLayer];
-          return renderArchElement(el, selectedKind === 'arch' && selectedId === el.id, elInteractive, onPointerDownArch, onPointerDownHandle, onDoubleClickArch, resolvedVisibility.texts);
+          return (
+            <g
+              key={el.id}
+              onPointerDown={(e) => {
+                if (elInteractive && onPointerDownArch) onPointerDownArch(e, el);
+                if (elInteractive && onMoveArch) {
+                  setDraggingArch({ id: el.id, startX: e.clientX, startY: e.clientY, initialX: el.x, initialY: el.y });
+                }
+              }}
+            >
+              {renderArchElement(el, selectedKind === 'arch' && selectedId === el.id, elInteractive, undefined, onDoubleClickArch, resolvedVisibility.texts)}
+            </g>
+          );
         })}
         {draftElement && <g opacity={0.75} pointerEvents="none">{renderArchElement(draftElement, true, false)}</g>}
       </g>

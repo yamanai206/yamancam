@@ -106,7 +106,7 @@ export default function App() {
         console.error('Error fetching company settings:', err);
       }
 
-      // 2. جلب المشاريع
+      // 2. جلب المشاريع مع تطهير البيانات القديمة لمنع الانهيار
       try {
         const { data, error } = await supabase
           .from('projects')
@@ -115,15 +115,17 @@ export default function App() {
 
         if (error) throw error;
 
-        // 🔥 تطهير البيانات القديمة والتالفة لمنع الانهيار
         const loadedProjects = (data || []).map((row) => {
           const proj = row.data as ProjectData;
           
+          // حماية حقول UPS
           if (proj.ups && !Array.isArray(proj.ups)) proj.ups = [proj.ups as any]; 
           else if (!proj.ups) proj.ups = [];
           
+          // حماية حقول الشاشات
           if (!proj.monitors) proj.monitors = [];
 
+          // حماية المخططات من مشكلة t.elements is not iterable
           if (proj.floorPlans && Array.isArray(proj.floorPlans)) {
             proj.floorPlans = proj.floorPlans.map(sheet => ({
               ...sheet,
@@ -238,7 +240,8 @@ export default function App() {
     setMobileSidebarOpen(false);
   };
 
-  const handleDuplicateProject = async (proj: ProjectData) => {
+  const handleDuplicateProject = async (proj: ProjectData, e: React.MouseEvent) => {
+    e.stopPropagation();
     const copy: ProjectData = {
       ...JSON.parse(JSON.stringify(proj)),
       id: `proj-${Date.now()}`,
@@ -251,8 +254,21 @@ export default function App() {
     showToast(tr(`تم نسخ المشروع: ${copy.facilityName}`, `Duplicated project: ${copy.facilityName}`));
   };
 
-  const handleDeleteProject = async (id: string) => {
-    if (projects.length <= 1) return;
+  // تم إضافة رسالة تأكيد لمنع الحذف بالخطأ
+  const handleDeleteProject = async (id: string, e: React.MouseEvent) => {
+    e.stopPropagation();
+    if (projects.length <= 1) {
+      showToast(tr('لا يمكن حذف المشروع الوحيد.', 'Cannot delete the only project.'));
+      return;
+    }
+    
+    const isConfirmed = window.confirm(tr(
+      'هل أنت متأكد من حذف هذا المشروع؟ لا يمكن التراجع عن هذه الخطوة.',
+      'Are you sure you want to delete this project? This cannot be undone.'
+    ));
+
+    if (!isConfirmed) return;
+
     const { error } = await supabase.from('projects').delete().eq('id', id);
     if (error) return showToast(tr('فشل حذف المشروع.', 'Failed to delete project.'));
     
@@ -544,9 +560,9 @@ export default function App() {
                       <div className="text-[11px] text-slate-500 mt-0.5 truncate tabular-nums">{proj.area || 'UAQ'} · {proj.cameras.length} {tr('كاميرا', 'cams')} · {proj.reportDate}</div>
                     </div>
                     <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity shrink-0" onClick={(e) => e.stopPropagation()}>
-                      <button type="button" onClick={() => handleDuplicateProject(proj)} title={tr('نسخ', 'Duplicate')} className="p-1 text-slate-400 hover:text-blue-700 cursor-pointer"><Copy className="w-3.5 h-3.5" /></button>
+                      <button type="button" onClick={(e) => handleDuplicateProject(proj, e)} title={tr('نسخ', 'Duplicate')} className="p-1 text-slate-400 hover:text-blue-700 cursor-pointer"><Copy className="w-3.5 h-3.5" /></button>
                       {projects.length > 1 && (
-                        <button type="button" onClick={() => handleDeleteProject(proj.id)} title={tr('حذف', 'Delete')} className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                        <button type="button" onClick={(e) => handleDeleteProject(proj.id, e)} title={tr('حذف', 'Delete')} className="p-1 text-slate-400 hover:text-red-600 cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
                       )}
                     </div>
                   </div>
