@@ -3,7 +3,8 @@ import { FloorPlanCanvasSvg, CAD_WIDTH, CAD_HEIGHT } from '../documents/FloorPla
 import { PlacedCamera, ProjectData, FloorPlanSheet, ArchElement } from '../../types/project';
 import { 
   MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, Minus, 
-  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw, Columns, Copy, Clipboard
+  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw, Columns, Copy, Clipboard,
+  Undo2, Redo2
 } from 'lucide-react';
 
 interface Props {
@@ -30,6 +31,10 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const [showFov, setShowFov] = useState(false);
   const [activeLayerTab, setActiveLayerTab] = useState<'tools' | 'layers' | 'floors' | 'cameras'>('tools');
 
+  // إدارة سجل التراجع والإعادة
+  const historyRef = useRef<FloorPlanSheet[][]>([JSON.parse(JSON.stringify(project.floorPlans))]);
+  const [historyIndex, setHistoryIndex] = useState(0);
+
   const activeSheet = project.floorPlans.find(s => s.id === activeSheetId) || project.floorPlans[0];
   const uniqueModels = Array.from(new Set(project.cameras.map(c => c.model))).filter(Boolean);
 
@@ -51,18 +56,43 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     }));
   };
 
+  // دالة حفظ التغييرات في السجل
+  const commitChange = (newPlans: FloorPlanSheet[]) => {
+    const plansCopy = JSON.parse(JSON.stringify(newPlans));
+    historyRef.current = historyRef.current.slice(0, historyIndex + 1);
+    historyRef.current.push(plansCopy);
+    setHistoryIndex(historyRef.current.length - 1);
+    onChange(prev => ({ ...prev, floorPlans: newPlans }));
+  };
+
+  const handleUndo = () => {
+    if (historyIndex > 0) {
+      const prevIndex = historyIndex - 1;
+      setHistoryIndex(prevIndex);
+      const prevPlans = JSON.parse(JSON.stringify(historyRef.current[prevIndex]));
+      onChange(prev => ({ ...prev, floorPlans: prevPlans }));
+    }
+  };
+
+  const handleRedo = () => {
+    if (historyIndex < historyRef.current.length - 1) {
+      const nextIndex = historyIndex + 1;
+      setHistoryIndex(nextIndex);
+      const nextPlans = JSON.parse(JSON.stringify(historyRef.current[nextIndex]));
+      onChange(prev => ({ ...prev, floorPlans: nextPlans }));
+    }
+  };
+
   const updateSelectedElement = (updates: any) => {
-    onChange(prev => ({
-      ...prev,
-      floorPlans: prev.floorPlans.map(s => {
-        if (s.id !== activeSheet.id) return s;
-        if (selectedKind === 'arch') {
-          return { ...s, elements: (s.elements || []).map(el => el.id === selectedId ? { ...el, ...updates } : el) };
-        } else {
-          return { ...s, cameras: (s.cameras || []).map(c => c.id === selectedId ? { ...c, ...updates } : c) };
-        }
-      })
-    }));
+    const newPlans = project.floorPlans.map(s => {
+      if (s.id !== activeSheet.id) return s;
+      if (selectedKind === 'arch') {
+        return { ...s, elements: (s.elements || []).map(el => el.id === selectedId ? { ...el, ...updates } : el) };
+      } else {
+        return { ...s, cameras: (s.cameras || []).map(c => c.id === selectedId ? { ...c, ...updates } : c) };
+      }
+    });
+    commitChange(newPlans);
   };
 
   const rotateSelected = (delta: number) => {
@@ -77,39 +107,31 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
 
   const deleteSelected = () => {
     if (!selectedId) return;
-    onChange(prev => {
-      let newPlans = prev.floorPlans.map(s => {
-        if (s.id !== activeSheet.id) return s;
-        if (selectedKind === 'arch') {
-          return { ...s, elements: (s.elements || []).filter(el => el.id !== selectedId) };
-        } else {
-          return { ...s, cameras: (s.cameras || []).filter(c => c.id !== selectedId) };
-        }
-      });
-      if (selectedKind === 'camera') newPlans = renumberCameras(newPlans);
-      return { ...prev, floorPlans: newPlans };
+    let newPlans = project.floorPlans.map(s => {
+      if (s.id !== activeSheet.id) return s;
+      if (selectedKind === 'arch') {
+        return { ...s, elements: (s.elements || []).filter(el => el.id !== selectedId) };
+      } else {
+        return { ...s, cameras: (s.cameras || []).filter(c => c.id !== selectedId) };
+      }
     });
+    if (selectedKind === 'camera') newPlans = renumberCameras(newPlans);
+    commitChange(newPlans);
     setSelectedId(null);
     setSelectedKind(null);
   };
 
-  // دالة النسخ
   const copySelected = () => {
     if (selectedKind === 'arch' && selectedId) {
       const el = activeSheet.elements.find(e => e.id === selectedId);
       if (el) {
         clipboardRef.current = JSON.parse(JSON.stringify(el));
-        // إشعار بصري
         const btn = document.getElementById('copy-btn');
-        if (btn) {
-          btn.classList.add('text-green-400');
-          setTimeout(() => btn.classList.remove('text-green-400'), 500);
-        }
+        if (btn) { btn.classList.add('text-green-400'); setTimeout(() => btn.classList.remove('text-green-400'), 500); }
       }
     }
   };
 
-  // دالة اللصق
   const pasteCopied = () => {
     if (!clipboardRef.current) return;
     const offset = 20;
@@ -117,24 +139,18 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     newEl.id = `el-${Date.now()}`;
     newEl.x += offset;
     newEl.y += offset;
-    
-    // إصلاح: تحديث نقطة النهاية للجدران أيضاً
     if (newEl.x2 !== undefined) newEl.x2 += offset;
     if (newEl.y2 !== undefined) newEl.y2 += offset;
 
-    onChange(prev => ({
-      ...prev,
-      floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: [...(s.elements||[]), newEl] } : s)
-    }));
-    
+    const newPlans = project.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: [...(s.elements||[]), newEl] } : s);
+    commitChange(newPlans);
     setSelectedId(newEl.id);
     setSelectedKind('arch');
   };
 
-  // مستمع لوحة المفاتيح (Ctrl+C, Ctrl+V, Delete)
+  // مستمع لوحة المفاتيح
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      // تجاهل الأحداث إذا كان المستخدم يكتب في حقل إدخال
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
@@ -143,18 +159,15 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       }
       
       if (e.ctrlKey || e.metaKey) {
-        if (e.key.toLowerCase() === 'c') {
-          copySelected();
-        }
-        if (e.key.toLowerCase() === 'v') {
-          e.preventDefault();
-          pasteCopied();
-        }
+        if (e.key.toLowerCase() === 'c') copySelected();
+        if (e.key.toLowerCase() === 'v') { e.preventDefault(); pasteCopied(); }
+        if (e.key.toLowerCase() === 'z') { e.preventDefault(); handleUndo(); }
+        if (e.key.toLowerCase() === 'y') { e.preventDefault(); handleRedo(); }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedId, selectedKind, activeSheet, activeTool, copySelected, pasteCopied]);
+  }, [selectedId, selectedKind, activeSheet, activeTool, historyIndex]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!activeSheet) return;
@@ -181,10 +194,9 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         serialNumber: availableCamera.serialNumber 
       };
       
-      onChange(prev => {
-        const newPlans = prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: [...(s.cameras || []), newCamera] } : s);
-        return { ...prev, floorPlans: renumberCameras(newPlans) };
-      });
+      let newPlans = project.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: [...(s.cameras || []), newCamera] } : s);
+      newPlans = renumberCameras(newPlans);
+      commitChange(newPlans);
       return;
     }
 
@@ -217,24 +229,27 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     
     const draft = draftRef.current;
     if (draft.type === 'wall' || draft.type === 'dashed_wall') {
-      const dx = Math.abs(x - startRef.current.x);
-      const dy = Math.abs(y - startRef.current.y);
-      const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+      const dx = x - startRef.current.x;
+      const dy = y - startRef.current.y;
+      const angle = Math.atan2(dy, dx) * (180 / Math.PI); // زاوية دقيقة 100%
 
       let snapX = x;
       let snapY = y;
 
       if (e.shiftKey) {
-        if (angle < 22.5 || angle > 157.5) snapY = startRef.current.y;
-        else if (angle > 67.5 && angle < 112.5) snapX = startRef.current.x;
-        else {
-           const dist = Math.max(dx, dy);
-           snapX = startRef.current.x + Math.sign(x - startRef.current.x) * dist;
-           snapY = startRef.current.y + Math.sign(y - startRef.current.y) * dist;
-        }
+        // محاذاة صارمة بزوايا 45 درجة
+        if (angle > -22.5 && angle <= 22.5) { snapY = startRef.current.y; } 
+        else if (angle > 22.5 && angle <= 67.5) { const len = Math.max(Math.abs(dx), Math.abs(dy)); snapX = startRef.current.x + len; snapY = startRef.current.y + len; } 
+        else if (angle > 67.5 && angle <= 112.5) { snapX = startRef.current.x; } 
+        else if (angle > 112.5 && angle <= 157.5) { const len = Math.max(Math.abs(dx), Math.abs(dy)); snapX = startRef.current.x - len; snapY = startRef.current.y + len; } 
+        else if (angle > 157.5 || angle <= -157.5) { snapY = startRef.current.y; } 
+        else if (angle > -157.5 && angle <= -112.5) { const len = Math.max(Math.abs(dx), Math.abs(dy)); snapX = startRef.current.x - len; snapY = startRef.current.y - len; } 
+        else if (angle > -112.5 && angle <= -67.5) { snapX = startRef.current.x; } 
+        else if (angle > -67.5 && angle <= -22.5) { const len = Math.max(Math.abs(dx), Math.abs(dy)); snapX = startRef.current.x + len; snapY = startRef.current.y - len; }
       } else {
-         if (dy < 15) snapY = startRef.current.y;
-         if (dx < 15) snapX = startRef.current.x;
+        // محاذاة تلقائية سلسة (إذا اقترب من الخط العمودي أو الأفقي)
+        if (Math.abs(dx) < 15) snapX = startRef.current.x;
+        if (Math.abs(dy) < 15) snapY = startRef.current.y;
       }
       draft.x2 = snapX; draft.y2 = snapY;
     } else if (['room', 'stairs', 'lift', 'parking', 'column'].includes(draft.type)) {
@@ -253,40 +268,43 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       if ((finalElement.type === 'wall' || finalElement.type === 'dashed_wall') && Math.abs((finalElement.x2 || 0) - finalElement.x) < 10) finalElement.x2 = finalElement.x + 100;
       if (finalElement.type === 'room' && (finalElement.width! < 10 || finalElement.height! < 10)) { finalElement.width = 100; finalElement.height = 100; }
       
-      onChange(prev => ({
-        ...prev,
-        floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: [...(s.elements || []), finalElement] } : s)
-      }));
+      const newPlans = project.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: [...(s.elements || []), finalElement] } : s);
+      commitChange(newPlans);
     }
     draftRef.current = null;
     startRef.current = null;
     setDraftElement(null);
   };
 
+  // تحديث حالة السحب 
   const handleMoveArch = (id: string, newX: number, newY: number) => {
-    onChange(prev => ({
-      ...prev,
-      floorPlans: prev.floorPlans.map(s => {
-        if (s.id !== activeSheet.id) return s;
-        return { ...s, elements: (s.elements || []).map(el => el.id === id ? { ...el, x: newX, y: newY } : el) };
-      })
-    }));
+    // تحديث فوري للواجهة بدون حفظ في السجل (لتجنب سجل ضخم أثناء السحب)
+    const newPlans = project.floorPlans.map(s => {
+      if (s.id !== activeSheet.id) return s;
+      return { ...s, elements: (s.elements || []).map(el => el.id === id ? { ...el, x: newX, y: newY } : el) };
+    });
+    onChange(prev => ({ ...prev, floorPlans: newPlans }));
+  };
+
+  // حفظ موضع السحب في السجل عند إفلات الماوس
+  const commitMoveArch = () => {
+    if (selectedKind === 'arch' || selectedKind === 'camera') {
+      commitChange(project.floorPlans);
+    }
   };
 
   const handleResizeArch = (id: string, newW: number, newH: number) => {
-    onChange(prev => ({
-      ...prev,
-      floorPlans: prev.floorPlans.map(s => {
-        if (s.id !== activeSheet.id) return s;
-        return { ...s, elements: (s.elements || []).map(el => el.id === id ? { ...el, width: newW, height: newH } : el) };
-      })
-    }));
+    const newPlans = project.floorPlans.map(s => {
+      if (s.id !== activeSheet.id) return s;
+      return { ...s, elements: (s.elements || []).map(el => el.id === id ? { ...el, width: newW, height: newH } : el) };
+    });
+    onChange(prev => ({ ...prev, floorPlans: newPlans }));
   };
 
   if (!activeSheet) return <div className="p-8 text-center text-slate-500">لا توجد مخططات مضافة.</div>;
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100vh-140px)] min-h-[600px] border border-slate-200 rounded-xl overflow-hidden bg-slate-100 shadow-sm font-sans">
+    <div className="flex flex-col lg:flex-row h-[calc(100vh-140px)] min-h-[600px] border border-slate-200 rounded-xl overflow-hidden bg-slate-100 shadow-sm font-sans relative">
       <div className="w-full lg:w-72 bg-[#1e293b] text-slate-300 flex flex-col shrink-0">
         <div className="flex border-b border-slate-700 bg-slate-800">
           {['tools', 'layers', 'floors', 'cameras'].map(tab => (
@@ -321,7 +339,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
               {['walls', 'openings', 'cameras', 'texts', 'notes', 'background'].map((layer) => (
                 <label key={layer} className="flex items-center justify-between p-3 bg-slate-800 rounded-lg border border-slate-700 cursor-pointer"><span className="text-xs font-semibold capitalize">{layer}</span><input type="checkbox" checked={activeSheet.layerVisibility?.[layer as keyof any] !== false} onChange={() => {
                   const current = activeSheet.layerVisibility || {};
-                  onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, layerVisibility: { ...current, [layer]: !current[layer] } } : s) }));
+                  commitChange(project.floorPlans.map(s => s.id === activeSheet.id ? { ...s, layerVisibility: { ...current, [layer]: !current[layer] } } : s));
                 }} className="w-4 h-4 accent-blue-500" /></label>
               ))}
             </div>
@@ -330,10 +348,9 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
              <div className="space-y-4">
                <div className="flex items-center justify-between mb-2"><h3 className="text-xs font-bold text-slate-400 uppercase">الطوابق</h3><button onClick={() => {
                   const newSheet = { id: `sheet-${Date.now()}`, floorTitle: `FLOOR ${project.floorPlans.length + 1}`, scale: 'NTS', drawingDate: new Date().toLocaleDateString('en-GB'), elements: [], cameras: [] };
-                  onChange(prev => {
-                    const newPlans = [...prev.floorPlans, newSheet];
-                    return { ...prev, floorPlans: renumberCameras(newPlans) };
-                  });
+                  let newPlans = [...project.floorPlans, newSheet];
+                  newPlans = renumberCameras(newPlans);
+                  commitChange(newPlans);
                   setActiveSheetId(newSheet.id);
                }} className="text-blue-400 p-1 bg-slate-700 rounded"><Plus className="w-4 h-4" /></button></div>
                <div className="space-y-2">
@@ -348,16 +365,16 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
                             floorPlans: prev.floorPlans.map(s => s.id === sheet.id ? { ...s, floorTitle: e.target.value } : s)
                           }));
                         }}
+                        onBlur={() => commitChange(project.floorPlans)}
                         onClick={() => setActiveSheetId(sheet.id)}
                         className={`bg-transparent text-xs font-semibold w-32 outline-none focus:border-b border-blue-400 ${activeSheetId === sheet.id ? 'text-white' : 'text-slate-300'}`}
                      />
                      {project.floorPlans.length > 1 && (
                        <button onClick={(e) => {
                           e.stopPropagation();
-                          onChange(prev => {
-                            const nextPlans = prev.floorPlans.filter(s => s.id !== sheet.id);
-                            return { ...prev, floorPlans: renumberCameras(nextPlans) };
-                          });
+                          const nextPlans = project.floorPlans.filter(s => s.id !== sheet.id);
+                          const renumbered = renumberCameras(nextPlans);
+                          commitChange(renumbered);
                           if(activeSheetId === sheet.id) setActiveSheetId(project.floorPlans.find(s=>s.id!==sheet.id)!.id);
                        }} className="text-slate-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>
                      )}
@@ -381,7 +398,14 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       </div>
 
       <div className="flex-1 relative flex flex-col bg-slate-200 min-h-0 min-w-0">
-        <div className="flex-1 overflow-auto p-8 flex items-start justify-center" style={{ cursor: activeTool === 'camera' || activeTool !== 'select' ? 'crosshair' : 'default' }}>
+        
+        {/* شريط أدوات علوي (تراجع / إعادة) */}
+        <div className="absolute top-4 left-4 z-10 flex gap-2 bg-white p-1.5 rounded-lg shadow-md border border-slate-200">
+           <button onClick={handleUndo} disabled={historyIndex <= 0} className={`p-1.5 rounded ${historyIndex > 0 ? 'hover:bg-slate-100 text-slate-700' : 'text-slate-300 cursor-not-allowed'}`} title="تراجع (Ctrl+Z)"><Undo2 className="w-4 h-4"/></button>
+           <button onClick={handleRedo} disabled={historyIndex >= historyRef.current.length - 1} className={`p-1.5 rounded ${historyIndex < historyRef.current.length - 1 ? 'hover:bg-slate-100 text-slate-700' : 'text-slate-300 cursor-not-allowed'}`} title="إعادة (Ctrl+Y)"><Redo2 className="w-4 h-4"/></button>
+        </div>
+
+        <div className="flex-1 overflow-auto p-8 flex items-start justify-center mt-12" style={{ cursor: activeTool === 'camera' || activeTool !== 'select' ? 'crosshair' : 'default' }}>
           <div className="bg-white shadow-2xl relative ring-1 ring-slate-300" style={{ width: CAD_WIDTH, height: CAD_HEIGHT, flexShrink: 0 }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={handlePointerUp}>
              <FloorPlanCanvasSvg 
                 sheet={activeSheet} 
@@ -409,7 +433,6 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
                 {selectedKind === 'camera' ? `كاميرا #${selectedCamera?.label}` : 'تم تحديد عنصر'}
              </span>
              
-             {/* خانات الأبعاد للدرج والغرف */}
              {selectedKind === 'arch' && ['room', 'stairs', 'lift', 'parking', 'column'].includes(selectedElement?.type || '') && (
                 <div className="flex items-center gap-2 border-x border-slate-700 px-3">
                   <div className="flex items-center gap-1">
@@ -423,14 +446,12 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
                 </div>
              )}
 
-             {/* أدوات التدوير */}
              <div className="flex items-center gap-1 border-x border-slate-700 px-3">
                 <span className="text-[10px] text-slate-400">تدوير</span>
                 <button onClick={() => rotateSelected(-15)} className="p-1 hover:bg-slate-700 rounded" title="تدوير لليسار"><RotateCcw className="w-4 h-4 text-blue-400"/></button>
                 <button onClick={() => rotateSelected(15)} className="p-1 hover:bg-slate-700 rounded" title="تدوير لليمين"><RotateCw className="w-4 h-4 text-blue-400"/></button>
              </div>
 
-             {/* أزرار النسخ واللصق */}
              {selectedKind === 'arch' && (
                <div className="flex items-center gap-1 border-x border-slate-700 px-3">
                  <button id="copy-btn" onClick={copySelected} className="p-1 hover:bg-slate-700 rounded text-slate-300 transition-colors" title="نسخ (Ctrl+C)"><Copy className="w-4 h-4"/></button>
@@ -438,7 +459,6 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
                </div>
              )}
 
-             {/* الحذف */}
              <button onClick={deleteSelected} className="text-red-400 hover:text-red-300 px-3 py-1 rounded hover:bg-slate-800 text-xs font-bold flex items-center gap-1 ml-2">
                <Trash2 className="w-3.5 h-3.5" /> حذف
              </button>
