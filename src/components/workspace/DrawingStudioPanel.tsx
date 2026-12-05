@@ -3,7 +3,7 @@ import { FloorPlanCanvasSvg, CAD_WIDTH, CAD_HEIGHT } from '../documents/FloorPla
 import { PlacedCamera, ProjectData, FloorPlanSheet, ArchElement } from '../../types/project';
 import { 
   MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, Minus, 
-  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw 
+  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw, Columns
 } from 'lucide-react';
 
 interface Props {
@@ -11,7 +11,7 @@ interface Props {
   onChange: (updater: (prev: ProjectData) => ProjectData) => void;
 }
 
-type ToolType = 'select' | 'wall' | 'room' | 'door' | 'window' | 'stairs' | 'lift' | 'parking' | 'column' | 'text' | 'camera';
+type ToolType = 'select' | 'wall' | 'dashed_wall' | 'room' | 'door' | 'window' | 'stairs' | 'lift' | 'parking' | 'column' | 'text' | 'camera';
 
 export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const [activeSheetId, setActiveSheetId] = useState<string>(project.floorPlans[0]?.id || '');
@@ -32,10 +32,11 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const activeSheet = project.floorPlans.find(s => s.id === activeSheetId) || project.floorPlans[0];
   const uniqueModels = Array.from(new Set(project.cameras.map(c => c.model))).filter(Boolean);
 
+  const selectedElement = selectedKind === 'arch' ? activeSheet?.elements?.find(e => e.id === selectedId) : null;
+
   const getPlacedCount = (model: string) => project.floorPlans.reduce((sum, sheet) => sum + (sheet.cameras || []).filter(c => c.model === model).length, 0);
   const getTotalCount = (model: string) => project.cameras.filter(c => c.model === model).length;
 
-  // دالة إعادة الترقيم التسلسلي للكاميرات في كافة المخططات
   const renumberCameras = (plans: FloorPlanSheet[]) => {
     let counter = 1;
     return plans.map(sheet => ({
@@ -46,13 +47,6 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         return updatedCam;
       })
     }));
-  };
-
-  const handleRotationChange = (newRotation: number) => {
-    setRotation(newRotation);
-    if (selectedKind === 'camera' && selectedId) {
-      updateSelectedElement({ rotation: newRotation });
-    }
   };
 
   const updateSelectedElement = (updates: any) => {
@@ -76,20 +70,6 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     } else {
       const el = activeSheet.elements.find(e => e.id === selectedId);
       if (el) updateSelectedElement({ rotation: ((el.rotation || 0) + delta) % 360 });
-    }
-  };
-
-  const resizeSelected = (delta: number) => {
-    if (selectedKind !== 'arch') return;
-    const el = activeSheet.elements.find(e => e.id === selectedId);
-    if (!el) return;
-    if (el.type === 'wall') {
-      updateSelectedElement({ thickness: Math.max(1, (el.thickness || 5) + delta) });
-    } else {
-      updateSelectedElement({
-        width: Math.max(10, (el.width || 50) + delta),
-        height: Math.max(10, (el.height || 50) + delta)
-      });
     }
   };
 
@@ -130,7 +110,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         y: (y / CAD_HEIGHT) * 100, 
         type: availableCamera.cameraForm || 'WDR_DOME_4MP', 
         rotation: rotation, 
-        label: '', // سيتم تعبئته بواسطة renumberCameras
+        label: '', 
         model: selectedModel, 
         serialNumber: availableCamera.serialNumber 
       };
@@ -148,6 +128,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       
       let el: ArchElement;
       if (activeTool === 'wall') el = { ...base, type: 'wall', thickness: 6 };
+      else if (activeTool === 'dashed_wall') el = { ...base, type: 'dashed_wall', thickness: 4 };
       else if (activeTool === 'room') el = { ...base, type: 'room', thickness: 3 };
       else if (activeTool === 'door') el = { ...base, type: 'door', width: 40, rotation: 0 };
       else if (activeTool === 'window') el = { ...base, type: 'window', width: 60, rotation: 0 };
@@ -169,7 +150,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     const y = ((e.clientY - rect.top) / rect.height) * CAD_HEIGHT;
     
     const draft = draftRef.current;
-    if (draft.type === 'wall') {
+    if (draft.type === 'wall' || draft.type === 'dashed_wall') {
       draft.x2 = x; draft.y2 = y;
     } else if (['room', 'stairs', 'lift', 'parking', 'column'].includes(draft.type)) {
       draft.x = Math.min(startRef.current.x, x); 
@@ -184,7 +165,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     if (draftRef.current) {
       const finalElement = { ...draftRef.current };
       
-      if (finalElement.type === 'wall' && Math.abs((finalElement.x2 || 0) - finalElement.x) < 10) finalElement.x2 = finalElement.x + 100;
+      if ((finalElement.type === 'wall' || finalElement.type === 'dashed_wall') && Math.abs((finalElement.x2 || 0) - finalElement.x) < 10) finalElement.x2 = finalElement.x + 100;
       if (finalElement.type === 'room' && (finalElement.width! < 10 || finalElement.height! < 10)) { finalElement.width = 100; finalElement.height = 100; }
       
       onChange(prev => ({
@@ -203,6 +184,16 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       floorPlans: prev.floorPlans.map(s => {
         if (s.id !== activeSheet.id) return s;
         return { ...s, elements: (s.elements || []).map(el => el.id === id ? { ...el, x: newX, y: newY } : el) };
+      })
+    }));
+  };
+
+  const handleResizeArch = (id: string, newW: number, newH: number) => {
+    onChange(prev => ({
+      ...prev,
+      floorPlans: prev.floorPlans.map(s => {
+        if (s.id !== activeSheet.id) return s;
+        return { ...s, elements: (s.elements || []).map(el => el.id === id ? { ...el, width: newW, height: newH } : el) };
       })
     }));
   };
@@ -227,6 +218,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
               <div className="grid grid-cols-2 gap-2">
                 <button onClick={() => setActiveTool('select')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'select' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><MousePointer2 className="w-5 h-5 mb-1" /> <span className="text-[10px]">تحديد</span></button>
                 <button onClick={() => setActiveTool('wall')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'wall' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><Minus className="w-5 h-5 mb-1" /> <span className="text-[10px]">جدار</span></button>
+                <button onClick={() => setActiveTool('dashed_wall')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'dashed_wall' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><Columns className="w-5 h-5 mb-1" /> <span className="text-[10px]">جدار متقطع</span></button>
                 <button onClick={() => setActiveTool('room')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'room' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><Square className="w-5 h-5 mb-1" /> <span className="text-[10px]">غرفة</span></button>
                 <button onClick={() => setActiveTool('door')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'door' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><DoorOpen className="w-5 h-5 mb-1" /> <span className="text-[10px]">باب</span></button>
                 <button onClick={() => setActiveTool('window')} className={`flex flex-col items-center justify-center p-3 rounded-lg border ${activeTool === 'window' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><Maximize className="w-5 h-5 mb-1" /> <span className="text-[10px]">نافذة</span></button>
@@ -267,7 +259,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
             <div className="space-y-4">
               <h3 className="text-xs font-bold text-slate-400 uppercase">الكاميرات</h3>
               <div className="flex items-center justify-between p-2 bg-slate-800 rounded-lg mb-4"><span className="text-xs font-semibold">إظهار التغطية</span><input type="checkbox" checked={showFov} onChange={(e) => setShowFov(e.target.checked)} className="w-4 h-4 accent-blue-500" /></div>
-              <div className="space-y-2 mb-4"><label className="text-xs font-semibold text-slate-400">الزاوية</label><input type="range" min="0" max="360" step="15" value={rotation} onChange={e => handleRotationChange(parseInt(e.target.value))} className="w-full accent-blue-500" /></div>
+              <div className="space-y-2 mb-4"><label className="text-xs font-semibold text-slate-400">الزاوية</label><input type="range" min="0" max="360" step="15" value={rotation} onChange={e => { setRotation(parseInt(e.target.value)); if(selectedKind === 'camera' && selectedId) updateSelectedElement({rotation: parseInt(e.target.value)}); }} className="w-full accent-blue-500" /></div>
               {uniqueModels.map(model => {
                 const placed = getPlacedCount(model); const total = getTotalCount(model); const remaining = total - placed;
                 return (<button key={model} onClick={() => { setActiveTool('camera'); setSelectedModel(model); }} disabled={remaining <= 0} className={`w-full flex items-center justify-between p-2 mb-2 text-sm rounded border ${selectedModel === model && activeTool === 'camera' ? 'bg-blue-600 border-blue-500 text-white' : 'bg-slate-800 border-slate-700'}`}><div className="flex items-center gap-2"><Camera className="w-4 h-4" /><span className="font-mono text-xs truncate max-w-[120px]" dir="ltr">{model}</span></div><span className={`text-[10px] px-1.5 py-0.5 rounded bg-slate-700`}>{remaining} / {total}</span></button>);
@@ -280,9 +272,22 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       <div className="flex-1 relative flex flex-col bg-slate-200 min-h-0 min-w-0">
         <div className="flex-1 overflow-auto p-8 flex items-start justify-center" style={{ cursor: activeTool === 'camera' || activeTool !== 'select' ? 'crosshair' : 'default' }}>
           <div className="bg-white shadow-2xl relative ring-1 ring-slate-300" style={{ width: CAD_WIDTH, height: CAD_HEIGHT, flexShrink: 0 }} onPointerDown={handlePointerDown} onPointerMove={handlePointerMove} onPointerUp={handlePointerUp} onPointerLeave={handlePointerUp}>
-             <FloorPlanCanvasSvg sheet={activeSheet} showGrid={true} showFovCones={showFov} interactive={activeTool === 'select'} draftElement={draftElement} selectedId={selectedId} selectedKind={selectedKind} onMoveCamera={(id, x, y) => {
-                onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: (s.cameras || []).map(c => c.id === id ? { ...c, x, y } : c) } : s) }));
-             }} onMoveArch={handleMoveArch} onPointerDownArch={(e, el) => { if (activeTool === 'select') { setSelectedId(el.id); setSelectedKind('arch'); setRotation(el.rotation || 0); } }} onPointerDownCamera={(e, cam) => { if (activeTool === 'select') { setSelectedId(cam.id); setSelectedKind('camera'); setRotation(cam.rotation || 0); } }} />
+             <FloorPlanCanvasSvg 
+                sheet={activeSheet} 
+                showGrid={true} 
+                showFovCones={showFov} 
+                interactive={activeTool === 'select'} 
+                draftElement={draftElement} 
+                selectedId={selectedId} 
+                selectedKind={selectedKind} 
+                onMoveCamera={(id, x, y) => {
+                  onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: (s.cameras || []).map(c => c.id === id ? { ...c, x, y } : c) } : s) }));
+                }} 
+                onMoveArch={handleMoveArch}
+                onResizeArchMove={handleResizeArch}
+                onPointerDownArch={(e, el) => { if (activeTool === 'select') { setSelectedId(el.id); setSelectedKind('arch'); setRotation(el.rotation || 0); } }} 
+                onPointerDownCamera={(e, cam) => { if (activeTool === 'select') { setSelectedId(cam.id); setSelectedKind('camera'); setRotation(cam.rotation || 0); } }} 
+              />
           </div>
         </div>
         
@@ -291,21 +296,26 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
           <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2 rounded-xl shadow-xl flex items-center gap-3 border border-slate-700 whitespace-nowrap">
              <span className="text-xs font-bold text-slate-300">تم تحديد عنصر</span>
              
+             {/* خانات الأبعاد للدرج والغرف */}
+             {selectedKind === 'arch' && ['room', 'stairs', 'lift', 'parking', 'column'].includes(selectedElement?.type || '') && (
+                <div className="flex items-center gap-2 border-x border-slate-700 px-3">
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-slate-400">العرض</span>
+                    <input type="number" className="w-12 bg-slate-800 text-white text-xs px-1 py-0.5 rounded" value={Math.round(selectedElement?.width || 0)} onChange={(e) => updateSelectedElement({ width: parseInt(e.target.value) || 0 })} />
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <span className="text-[10px] text-slate-400">الطول</span>
+                    <input type="number" className="w-12 bg-slate-800 text-white text-xs px-1 py-0.5 rounded" value={Math.round(selectedElement?.height || 0)} onChange={(e) => updateSelectedElement({ height: parseInt(e.target.value) || 0 })} />
+                  </div>
+                </div>
+             )}
+
              {/* أدوات التدوير */}
              <div className="flex items-center gap-1 border-x border-slate-700 px-3">
                 <span className="text-[10px] text-slate-400">تدوير</span>
                 <button onClick={() => rotateSelected(-15)} className="p-1 hover:bg-slate-700 rounded" title="تدوير لليسار"><RotateCcw className="w-4 h-4 text-blue-400"/></button>
                 <button onClick={() => rotateSelected(15)} className="p-1 hover:bg-slate-700 rounded" title="تدوير لليمين"><RotateCw className="w-4 h-4 text-blue-400"/></button>
              </div>
-
-             {/* أدوات التكبير والتصغير */}
-             {selectedKind === 'arch' && (
-                <div className="flex items-center gap-1 border-l border-slate-700 pl-3 pr-2">
-                    <span className="text-[10px] text-slate-400">حجم</span>
-                    <button onClick={() => resizeSelected(-5)} className="p-1 hover:bg-slate-700 rounded" title="تصغير"><Minus className="w-4 h-4 text-emerald-400"/></button>
-                    <button onClick={() => resizeSelected(5)} className="p-1 hover:bg-slate-700 rounded" title="تكبير"><Plus className="w-4 h-4 text-emerald-400"/></button>
-                </div>
-             )}
 
              {/* الحذف */}
              <button onClick={deleteSelected} className="text-red-400 hover:text-red-300 px-3 py-1 rounded hover:bg-slate-800 text-xs font-bold flex items-center gap-1 ml-2">

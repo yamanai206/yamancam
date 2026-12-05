@@ -73,6 +73,7 @@ export interface LayerVisibility {
 
 export type ArchElementType =
   | 'wall'
+  | 'dashed_wall'
   | 'room'
   | 'door'
   | 'window'

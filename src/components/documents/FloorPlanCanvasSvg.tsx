@@ -18,7 +18,7 @@ export const DEFAULT_LAYER_VISIBILITY: LayerVisibility = {
 export function getArchElementLayer(el: ArchElement): DrawingLayerKey {
   if (el.layer) return el.layer;
   switch (el.type) {
-    case 'wall': case 'room': case 'column': return 'walls';
+    case 'wall': case 'dashed_wall': case 'room': case 'column': return 'walls';
     case 'door': case 'window': case 'stairs': case 'lift': case 'parking': return 'openings';
     case 'arrow': return 'notes';
     case 'title': return 'texts';
@@ -43,10 +43,11 @@ interface Props {
   draftElement?: ArchElement | null;
   onPointerDownArch?: (e: React.PointerEvent, el: ArchElement) => void;
   onDoubleClickArch?: (e: React.MouseEvent, el: ArchElement) => void;
-  onPointerDownHandle?: (e: React.PointerEvent, el: ArchElement, handle: 'start' | 'end') => void;
   onPointerDownCamera?: (e: React.PointerEvent, cam: PlacedCamera) => void;
   onMoveCamera?: (id: string, x: number, y: number) => void;
   onMoveArch?: (id: string, x: number, y: number) => void;
+  onResizeArchStart?: (e: React.PointerEvent, el: ArchElement) => void;
+  onResizeArchMove?: (id: string, w: number, h: number) => void;
 }
 
 function renderCameraSvgShape(type: PlacedSymbolType, rotation: number, showFov: boolean) {
@@ -75,6 +76,7 @@ function renderArchElement(
   el: ArchElement, isSelected: boolean, interactive: boolean,
   onPointerDownArch?: (e: React.PointerEvent, el: ArchElement) => void,
   onDoubleClickArch?: (e: React.MouseEvent, el: ArchElement) => void,
+  onResizeArchStart?: (e: React.PointerEvent, el: ArchElement) => void,
   showRoomText = true
 ) {
   const stroke = isSelected ? '#2563eb' : el.color || '#0f172a';
@@ -82,12 +84,12 @@ function renderArchElement(
   const downHandler = interactive && onPointerDownArch ? (e: React.PointerEvent) => onPointerDownArch(e, el) : undefined;
   const dblClickHandler = interactive && onDoubleClickArch ? (e: React.MouseEvent) => onDoubleClickArch(e, el) : undefined;
 
-  if (el.type === 'wall') {
+  if (el.type === 'wall' || el.type === 'dashed_wall') {
     const x2 = el.x2 ?? el.x + 100; const y2 = el.y2 ?? el.y; const thickness = el.thickness || 5;
     return (
       <g key={el.id} className={cursorClass} onPointerDown={downHandler}>
         {interactive && <line x1={el.x} y1={el.y} x2={x2} y2={y2} stroke="transparent" strokeWidth={16} />}
-        <line x1={el.x} y1={el.y} x2={x2} y2={y2} stroke={stroke} strokeWidth={thickness} strokeLinecap="square" />
+        <line x1={el.x} y1={el.y} x2={x2} y2={y2} stroke={stroke} strokeWidth={thickness} strokeDasharray={el.type === 'dashed_wall' ? '8 6' : undefined} strokeLinecap="square" />
       </g>
     );
   }
@@ -98,38 +100,42 @@ function renderArchElement(
       <g key={el.id} className={cursorClass} onPointerDown={downHandler} onDoubleClick={dblClickHandler}>
         <rect x={el.x} y={el.y} width={w} height={h} fill={isSelected ? 'rgba(37, 99, 235, 0.06)' : 'rgba(248, 250, 252, 0.5)'} stroke={stroke} strokeWidth={el.thickness || 3} />
         {showRoomText && lines.map((line, idx) => (<text key={idx} x={el.x + w / 2} y={el.y + h / 2 + (idx - (lines.length - 1) / 2) * (fontSize + 3) + 4} textAnchor="middle" fill="#0f172a" fontSize={fontSize} fontWeight={700} fontFamily="Arial, Cairo, sans-serif" pointerEvents="none">{line}</text>))}
+        {/* مقبض السحب لتغيير الحجم */}
+        {isSelected && interactive && onResizeArchStart && (
+          <rect x={el.x + w - 6} y={el.y + h - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />
+        )}
       </g>
     );
   }
 
   if (el.type === 'door') {
     const w = el.width || 36; const rot = el.rotation || 0;
-    return (<g key={el.id} transform={`translate(${el.x}, ${el.y}) rotate(${rot})`} className={cursorClass} onPointerDown={downHandler}><line x1={0} y1={0} x2={w} y2={0} stroke="#ffffff" strokeWidth={8} /><line x1={0} y1={-4} x2={0} y2={4} stroke={stroke} strokeWidth={2} /><line x1={w} y1={-4} x2={w} y2={4} stroke={stroke} strokeWidth={2} /><line x1={0} y1={0} x2={0} y2={w} stroke={stroke} strokeWidth={2.2} /><path d={`M 0 ${w} A ${w} ${w} 0 0 0 ${w} 0`} fill="none" stroke={isSelected ? '#2563eb' : '#475569'} strokeWidth={1.3} strokeDasharray="3 2" />{interactive && <rect x={-4} y={-6} width={w + 8} height={w + 10} fill="transparent" />}</g>);
+    return (<g key={el.id} transform={`translate(${el.x}, ${el.y}) rotate(${rot})`} className={cursorClass} onPointerDown={downHandler}><line x1={0} y1={0} x2={w} y2={0} stroke="#ffffff" strokeWidth={8} /><line x1={0} y1={-4} x2={0} y2={4} stroke={stroke} strokeWidth={2} /><line x1={w} y1={-4} x2={w} y2={4} stroke={stroke} strokeWidth={2} /><line x1={0} y1={0} x2={0} y2={w} stroke={stroke} strokeWidth={2.2} /><path d={`M 0 ${w} A ${w} ${w} 0 0 0 ${w} 0`} fill="none" stroke={isSelected ? '#2563eb' : '#475569'} strokeWidth={1.3} strokeDasharray="3 2" />{interactive && <rect x={-4} y={-6} width={w + 8} height={w + 10} fill="transparent" />}{isSelected && interactive && onResizeArchStart && (<rect x={w - 6} y={w - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />)}</g>);
   }
 
   if (el.type === 'window') {
     const w = el.width || 60; const rot = el.rotation || 0;
-    return (<g key={el.id} transform={`translate(${el.x}, ${el.y}) rotate(${rot})`} className={cursorClass} onPointerDown={downHandler}><rect x={0} y={-4} width={w} height={8} fill="#ffffff" stroke={stroke} strokeWidth={1.4} /><line x1={0} y1={-1.2} x2={w} y2={-1.2} stroke={stroke} strokeWidth={1} /><line x1={0} y1={1.2} x2={w} y2={1.2} stroke={stroke} strokeWidth={1} />{interactive && <rect x={-4} y={-10} width={w + 8} height={20} fill="transparent" />}</g>);
+    return (<g key={el.id} transform={`translate(${el.x}, ${el.y}) rotate(${rot})`} className={cursorClass} onPointerDown={downHandler}><rect x={0} y={-4} width={w} height={8} fill="#ffffff" stroke={stroke} strokeWidth={1.4} /><line x1={0} y1={-1.2} x2={w} y2={-1.2} stroke={stroke} strokeWidth={1} /><line x1={0} y1={1.2} x2={w} y2={1.2} stroke={stroke} strokeWidth={1} />{interactive && <rect x={-4} y={-10} width={w + 8} height={20} fill="transparent" />}{isSelected && interactive && onResizeArchStart && (<rect x={w - 6} y={-6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />)}</g>);
   }
 
   if (el.type === 'stairs') {
     const w = el.width || 70; const h = el.height || 95; const rot = el.rotation || 0; const steps = Math.max(5, Math.floor(h / 10)); const stepSpacing = h / steps; const cx = el.x + w / 2;
-    return (<g key={el.id} transform={`rotate(${rot} ${cx} ${el.y + h / 2})`} className={cursorClass} onPointerDown={downHandler}><rect x={el.x} y={el.y} width={w} height={h} fill="#ffffff" stroke={stroke} strokeWidth={2.2} />{Array.from({ length: steps - 1 }).map((_, idx) => (<line key={idx} x1={el.x} y1={el.y + (idx + 1) * stepSpacing} x2={el.x + w} y2={el.y + (idx + 1) * stepSpacing} stroke={isSelected ? '#2563eb' : '#475569'} strokeWidth={1.1} />))}<line x1={cx} y1={el.y + 8} x2={cx} y2={el.y + h - 8} stroke={stroke} strokeWidth={1.6} /><polyline points={`${cx - 6},${el.y + 18} ${cx},${el.y + 8} ${cx + 6},${el.y + 18}`} fill="none" stroke={stroke} strokeWidth={1.8} /></g>);
+    return (<g key={el.id} transform={`rotate(${rot} ${cx} ${el.y + h / 2})`} className={cursorClass} onPointerDown={downHandler}><rect x={el.x} y={el.y} width={w} height={h} fill="#ffffff" stroke={stroke} strokeWidth={2.2} />{Array.from({ length: steps - 1 }).map((_, idx) => (<line key={idx} x1={el.x} y1={el.y + (idx + 1) * stepSpacing} x2={el.x + w} y2={el.y + (idx + 1) * stepSpacing} stroke={isSelected ? '#2563eb' : '#475569'} strokeWidth={1.1} />))}<line x1={cx} y1={el.y + 8} x2={cx} y2={el.y + h - 8} stroke={stroke} strokeWidth={1.6} /><polyline points={`${cx - 6},${el.y + 18} ${cx},${el.y + 8} ${cx + 6},${el.y + 18}`} fill="none" stroke={stroke} strokeWidth={1.8} />{isSelected && interactive && onResizeArchStart && (<rect x={el.x + w - 6} y={el.y + h - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />)}</g>);
   }
 
   if (el.type === 'lift') {
     const w = el.width || 48; const h = el.height || 52; const rot = el.rotation || 0; const cx = el.x + w / 2; const cy = el.y + h / 2;
-    return (<g key={el.id} transform={`rotate(${rot} ${cx} ${cy})`} className={cursorClass} onPointerDown={downHandler}><rect x={el.x} y={el.y} width={w} height={h} fill="#f8fafc" stroke={stroke} strokeWidth={2.4} /><line x1={el.x} y1={el.y} x2={el.x + w} y2={el.y + h} stroke="#64748b" strokeWidth={1.1} /><line x1={el.x + w} y1={el.y} x2={el.x} y2={el.y + h} stroke="#64748b" strokeWidth={1.1} /><rect x={cx - 17} y={cy - 7} width={34} height={14} fill="#ffffff" /><text x={cx} y={cy + 3.5} textAnchor="middle" fill="#0f172a" fontSize={9} fontWeight={800} fontFamily="Arial, sans-serif">{el.label || 'LIFT'}</text></g>);
+    return (<g key={el.id} transform={`rotate(${rot} ${cx} ${cy})`} className={cursorClass} onPointerDown={downHandler}><rect x={el.x} y={el.y} width={w} height={h} fill="#f8fafc" stroke={stroke} strokeWidth={2.4} /><line x1={el.x} y1={el.y} x2={el.x + w} y2={el.y + h} stroke="#64748b" strokeWidth={1.1} /><line x1={el.x + w} y1={el.y} x2={el.x} y2={el.y + h} stroke="#64748b" strokeWidth={1.1} /><rect x={cx - 17} y={cy - 7} width={34} height={14} fill="#ffffff" /><text x={cx} y={cy + 3.5} textAnchor="middle" fill="#0f172a" fontSize={9} fontWeight={800} fontFamily="Arial, sans-serif">{el.label || 'LIFT'}</text>{isSelected && interactive && onResizeArchStart && (<rect x={el.x + w - 6} y={el.y + h - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />)}</g>);
   }
 
   if (el.type === 'parking') {
     const w = el.width || 52; const h = el.height || 85; const rot = el.rotation || 0; const cx = el.x + w / 2; const cy = el.y + h / 2;
-    return (<g key={el.id} transform={`rotate(${rot} ${cx} ${cy})`} className={cursorClass} onPointerDown={downHandler}><rect x={el.x} y={el.y} width={w} height={h} fill="rgba(241,245,249,0.35)" stroke={isSelected ? '#2563eb' : '#64748b'} strokeWidth={1.2} strokeDasharray="4 2" /><g transform={`translate(${cx}, ${cy})`}><rect x={-15} y={-30} width={30} height={60} rx={8} fill="#ffffff" stroke={isSelected ? '#2563eb' : '#334155'} strokeWidth={1.4} /><path d="M -11 -14 Q 0 -18 11 -14 L 9 -4 Q 0 -6 -9 -4 Z" fill="#e2e8f0" stroke="#475569" strokeWidth={1} /><path d="M -10 15 Q 0 18 10 15 L 9 7 Q 0 9 -9 7 Z" fill="#e2e8f0" stroke="#475569" strokeWidth={1} /></g></g>);
+    return (<g key={el.id} transform={`rotate(${rot} ${cx} ${cy})`} className={cursorClass} onPointerDown={downHandler}><rect x={el.x} y={el.y} width={w} height={h} fill="rgba(241,245,249,0.35)" stroke={isSelected ? '#2563eb' : '#64748b'} strokeWidth={1.2} strokeDasharray="4 2" /><g transform={`translate(${cx}, ${cy})`}><rect x={-15} y={-30} width={30} height={60} rx={8} fill="#ffffff" stroke={isSelected ? '#2563eb' : '#334155'} strokeWidth={1.4} /><path d="M -11 -14 Q 0 -18 11 -14 L 9 -4 Q 0 -6 -9 -4 Z" fill="#e2e8f0" stroke="#475569" strokeWidth={1} /><path d="M -10 15 Q 0 18 10 15 L 9 7 Q 0 9 -9 7 Z" fill="#e2e8f0" stroke="#475569" strokeWidth={1} /></g>{isSelected && interactive && onResizeArchStart && (<rect x={el.x + w - 6} y={el.y + h - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />)}</g>);
   }
 
   if (el.type === 'column') {
     const w = el.width || 18; const h = el.height || 18;
-    return (<g key={el.id} className={cursorClass} onPointerDown={downHandler}><rect x={el.x} y={el.y} width={w} height={h} fill={isSelected ? '#2563eb' : '#0f172a'} stroke={stroke} strokeWidth={1} /></g>);
+    return (<g key={el.id} className={cursorClass} onPointerDown={downHandler}><rect x={el.x} y={el.y} width={w} height={h} fill={isSelected ? '#2563eb' : '#0f172a'} stroke={stroke} strokeWidth={1} />{isSelected && interactive && onResizeArchStart && (<rect x={el.x + w - 6} y={el.y + h - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />)}</g>);
   }
 
   const isTitle = el.type === 'title'; const fontSize = el.fontSize || (isTitle ? 18 : 13); const fontWeight = el.fontWeight === 'normal' ? 500 : 700; const rot = el.rotation || 0; const rawText = (el.label || (isTitle ? 'FLOOR TITLE' : 'TEXT LABEL')).trim() || (isTitle ? 'FLOOR TITLE' : 'TEXT'); const lines = rawText.split('\n'); const lineHeight = fontSize * 1.32; const maxChars = Math.max(4, ...lines.map((l) => l.length)); const padX = isTitle ? 14 : 8; const padY = isTitle ? 7 : 5; const estTextW = Math.max(fontSize * 3.5, maxChars * fontSize * 0.66); const boxW = estTextW + padX * 2; const boxH = lines.length * lineHeight + padY * 2;
@@ -147,7 +153,7 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
   sheet, showGrid = false, showFovCones = false, interactive = false,
   layerVisibility, lockedLayers, selectedId = null, selectedKind = null,
   draftElement = null, onPointerDownArch, onDoubleClickArch,
-  onPointerDownCamera, onMoveCamera, onMoveArch
+  onPointerDownCamera, onMoveCamera, onMoveArch, onResizeArchStart, onResizeArchMove
 }) => {
   const elements = sheet.elements || [];
   const imageOpacity = sheet.imageOpacity ?? 1;
@@ -158,9 +164,9 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
 
   const svgRef = useRef<SVGSVGElement>(null);
   
-  // حالة السحب
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [draggingArch, setDraggingArch] = useState<{id: string, startX: number, startY: number, initialX: number, initialY: number} | null>(null);
+  const [resizingArch, setResizingArch] = useState<{id: string, startX: number, startY: number, initialW: number, initialH: number} | null>(null);
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!svgRef.current) return;
@@ -173,7 +179,7 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
       onMoveCamera(draggingId, Math.max(0, Math.min(100, xPct)), Math.max(0, Math.min(100, yPct)));
     }
 
-    // سحب العناصر المعمارية (الجدران، الأبواب...)
+    // سحب العناصر المعمارية بالكامل
     if (draggingArch && onMoveArch) {
       const scaleX = rect.width / CAD_WIDTH;
       const scaleY = rect.height / CAD_HEIGHT;
@@ -185,6 +191,18 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
       
       onMoveArch(draggingArch.id, newX, newY);
     }
+
+    // تغيير الحجم
+    if (resizingArch && onResizeArchMove) {
+      const scaleX = rect.width / CAD_WIDTH;
+      const scaleY = rect.height / CAD_HEIGHT;
+      const dx = (e.clientX - resizingArch.startX) / scaleX;
+      const dy = (e.clientY - resizingArch.startY) / scaleY;
+      
+      const newW = Math.max(20, resizingArch.initialW + dx);
+      const newH = Math.max(20, resizingArch.initialH + dy);
+      onResizeArchMove(resizingArch.id, newW, newH);
+    }
   };
 
   return (
@@ -195,8 +213,8 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
       className="w-full h-full block select-none"
       style={{ backgroundColor: '#ffffff' }}
       onPointerMove={handlePointerMove}
-      onPointerUp={() => { setDraggingId(null); setDraggingArch(null); }}
-      onPointerLeave={() => { setDraggingId(null); setDraggingArch(null); }}
+      onPointerUp={() => { setDraggingId(null); setDraggingArch(null); setResizingArch(null); }}
+      onPointerLeave={() => { setDraggingId(null); setDraggingArch(null); setResizingArch(null); }}
     >
       {showGrid && (
         <defs>
@@ -229,7 +247,25 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
                 }
               }}
             >
-              {renderArchElement(el, selectedKind === 'arch' && selectedId === el.id, elInteractive, undefined, onDoubleClickArch, resolvedVisibility.texts)}
+              {renderArchElement(
+                el, 
+                selectedKind === 'arch' && selectedId === el.id, 
+                elInteractive, 
+                undefined, 
+                onDoubleClickArch, 
+                (e, archEl) => {
+                  // هذه الدالة تستدعى عند سحب مقبض الزاوية
+                  if (onResizeArchStart) onResizeArchStart(e, archEl);
+                  setResizingArch({
+                    id: archEl.id,
+                    startX: e.clientX,
+                    startY: e.clientY,
+                    initialW: archEl.width || 50,
+                    initialH: archEl.height || 50
+                  });
+                },
+                resolvedVisibility.texts
+              )}
             </g>
           );
         })}
