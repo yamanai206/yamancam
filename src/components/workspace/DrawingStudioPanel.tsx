@@ -3,7 +3,7 @@ import { FloorPlanCanvasSvg, CAD_WIDTH, CAD_HEIGHT } from '../documents/FloorPla
 import { PlacedCamera, ProjectData, FloorPlanSheet, ArchElement } from '../../types/project';
 import { 
   MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, Minus, 
-  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw, Columns
+  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw, Columns, Copy, Clipboard
 } from 'lucide-react';
 
 interface Props {
@@ -93,7 +93,45 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     setSelectedKind(null);
   };
 
-  // اختصارات لوحة المفاتيح (نسخ، لصق، حذف)
+  // دالة النسخ
+  const copySelected = () => {
+    if (selectedKind === 'arch' && selectedId) {
+      const el = activeSheet.elements.find(e => e.id === selectedId);
+      if (el) {
+        clipboardRef.current = JSON.parse(JSON.stringify(el));
+        // إشعار بصري
+        const btn = document.getElementById('copy-btn');
+        if (btn) {
+          btn.classList.add('text-green-400');
+          setTimeout(() => btn.classList.remove('text-green-400'), 500);
+        }
+      }
+    }
+  };
+
+  // دالة اللصق
+  const pasteCopied = () => {
+    if (!clipboardRef.current) return;
+    const offset = 20;
+    const newEl = JSON.parse(JSON.stringify(clipboardRef.current));
+    newEl.id = `el-${Date.now()}`;
+    newEl.x += offset;
+    newEl.y += offset;
+    
+    // إصلاح: تحديث نقطة النهاية للجدران أيضاً
+    if (newEl.x2 !== undefined) newEl.x2 += offset;
+    if (newEl.y2 !== undefined) newEl.y2 += offset;
+
+    onChange(prev => ({
+      ...prev,
+      floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: [...(s.elements||[]), newEl] } : s)
+    }));
+    
+    setSelectedId(newEl.id);
+    setSelectedKind('arch');
+  };
+
+  // مستمع لوحة المفاتيح (Ctrl+C, Ctrl+V, Delete)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // تجاهل الأحداث إذا كان المستخدم يكتب في حقل إدخال
@@ -103,23 +141,20 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         e.preventDefault();
         deleteSelected();
       }
+      
       if (e.ctrlKey || e.metaKey) {
-        if (e.key === 'c' && selectedKind === 'arch' && selectedId) {
-          const el = activeSheet.elements.find(e => e.id === selectedId);
-          if (el) clipboardRef.current = JSON.parse(JSON.stringify(el));
+        if (e.key.toLowerCase() === 'c') {
+          copySelected();
         }
-        if (e.key === 'v' && clipboardRef.current && activeTool === 'select') {
-          const newEl = { ...clipboardRef.current, id: `el-${Date.now()}`, x: clipboardRef.current.x + 20, y: clipboardRef.current.y + 20 };
-          onChange(prev => ({
-            ...prev,
-            floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: [...(s.elements||[]), newEl] } : s)
-          }));
+        if (e.key.toLowerCase() === 'v') {
+          e.preventDefault();
+          pasteCopied();
         }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [selectedId, selectedKind, activeSheet, activeTool]); // تم إضافة التبعيات
+  }, [selectedId, selectedKind, activeSheet, activeTool, copySelected, pasteCopied]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!activeSheet) return;
@@ -189,17 +224,15 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       let snapX = x;
       let snapY = y;
 
-      // محاذاة الجدران (Snapping)
-      if (e.shiftKey) { // ضغط Shift لمحاذاة دقيقة (أفقي أو عمودي أو 45 درجة)
-        if (angle < 22.5 || angle > 157.5) snapY = startRef.current.y; // أفقي
-        else if (angle > 67.5 && angle < 112.5) snapX = startRef.current.x; // عمودي
-        else { // 45 درجة
+      if (e.shiftKey) {
+        if (angle < 22.5 || angle > 157.5) snapY = startRef.current.y;
+        else if (angle > 67.5 && angle < 112.5) snapX = startRef.current.x;
+        else {
            const dist = Math.max(dx, dy);
            snapX = startRef.current.x + Math.sign(x - startRef.current.x) * dist;
            snapY = startRef.current.y + Math.sign(y - startRef.current.y) * dist;
         }
       } else {
-         // محاذاة تلقائية إذا كان الجدار قريباً جداً من الخط الأفقي أو العمودي
          if (dy < 15) snapY = startRef.current.y;
          if (dx < 15) snapX = startRef.current.x;
       }
@@ -396,6 +429,14 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
                 <button onClick={() => rotateSelected(-15)} className="p-1 hover:bg-slate-700 rounded" title="تدوير لليسار"><RotateCcw className="w-4 h-4 text-blue-400"/></button>
                 <button onClick={() => rotateSelected(15)} className="p-1 hover:bg-slate-700 rounded" title="تدوير لليمين"><RotateCw className="w-4 h-4 text-blue-400"/></button>
              </div>
+
+             {/* أزرار النسخ واللصق */}
+             {selectedKind === 'arch' && (
+               <div className="flex items-center gap-1 border-x border-slate-700 px-3">
+                 <button id="copy-btn" onClick={copySelected} className="p-1 hover:bg-slate-700 rounded text-slate-300 transition-colors" title="نسخ (Ctrl+C)"><Copy className="w-4 h-4"/></button>
+                 <button onClick={pasteCopied} className="p-1 hover:bg-slate-700 rounded text-slate-300" title="لصق (Ctrl+V)"><Clipboard className="w-4 h-4"/></button>
+               </div>
+             )}
 
              {/* الحذف */}
              <button onClick={deleteSelected} className="text-red-400 hover:text-red-300 px-3 py-1 rounded hover:bg-slate-800 text-xs font-bold flex items-center gap-1 ml-2">
