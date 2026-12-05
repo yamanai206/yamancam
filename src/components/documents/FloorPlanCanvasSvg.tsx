@@ -48,6 +48,7 @@ interface Props {
   onMoveArch?: (id: string, x: number, y: number) => void;
   onResizeArchStart?: (e: React.PointerEvent, el: ArchElement) => void;
   onResizeArchMove?: (id: string, w: number, h: number) => void;
+  onPointerDownWallHandle?: (e: React.PointerEvent, el: ArchElement, handle: 'start' | 'end') => void;
 }
 
 function renderCameraSvgShape(type: PlacedSymbolType, rotation: number, showFov: boolean) {
@@ -77,6 +78,7 @@ function renderArchElement(
   onPointerDownArch?: (e: React.PointerEvent, el: ArchElement) => void,
   onDoubleClickArch?: (e: React.MouseEvent, el: ArchElement) => void,
   onResizeArchStart?: (e: React.PointerEvent, el: ArchElement) => void,
+  onPointerDownWallHandle?: (e: React.PointerEvent, el: ArchElement, handle: 'start' | 'end') => void,
   showRoomText = true
 ) {
   const stroke = isSelected ? '#2563eb' : el.color || '#0f172a';
@@ -90,6 +92,14 @@ function renderArchElement(
       <g key={el.id} className={cursorClass} onPointerDown={downHandler}>
         {interactive && <line x1={el.x} y1={el.y} x2={x2} y2={y2} stroke="transparent" strokeWidth={16} />}
         <line x1={el.x} y1={el.y} x2={x2} y2={y2} stroke={stroke} strokeWidth={thickness} strokeDasharray={el.type === 'dashed_wall' ? '8 6' : undefined} strokeLinecap="square" />
+        
+        {/* مقابض نقطة البداية والنهاية */}
+        {isSelected && interactive && onPointerDownWallHandle && (
+          <>
+            <circle cx={el.x} cy={el.y} r={6} fill="#ffffff" stroke="#2563eb" strokeWidth={2} className="cursor-crosshair" onPointerDown={(e) => { e.stopPropagation(); onPointerDownWallHandle(e, el, 'start'); }} />
+            <circle cx={x2} cy={y2} r={6} fill="#ffffff" stroke="#2563eb" strokeWidth={2} className="cursor-crosshair" onPointerDown={(e) => { e.stopPropagation(); onPointerDownWallHandle(e, el, 'end'); }} />
+          </>
+        )}
       </g>
     );
   }
@@ -100,7 +110,6 @@ function renderArchElement(
       <g key={el.id} className={cursorClass} onPointerDown={downHandler} onDoubleClick={dblClickHandler}>
         <rect x={el.x} y={el.y} width={w} height={h} fill={isSelected ? 'rgba(37, 99, 235, 0.06)' : 'rgba(248, 250, 252, 0.5)'} stroke={stroke} strokeWidth={el.thickness || 3} />
         {showRoomText && lines.map((line, idx) => (<text key={idx} x={el.x + w / 2} y={el.y + h / 2 + (idx - (lines.length - 1) / 2) * (fontSize + 3) + 4} textAnchor="middle" fill="#0f172a" fontSize={fontSize} fontWeight={700} fontFamily="Arial, Cairo, sans-serif" pointerEvents="none">{line}</text>))}
-        {/* مقبض السحب لتغيير الحجم */}
         {isSelected && interactive && onResizeArchStart && (
           <rect x={el.x + w - 6} y={el.y + h - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />
         )}
@@ -153,7 +162,7 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
   sheet, showGrid = false, showFovCones = false, interactive = false,
   layerVisibility, lockedLayers, selectedId = null, selectedKind = null,
   draftElement = null, onPointerDownArch, onDoubleClickArch,
-  onPointerDownCamera, onMoveCamera, onMoveArch, onResizeArchStart, onResizeArchMove
+  onPointerDownCamera, onMoveCamera, onMoveArch, onResizeArchStart, onResizeArchMove, onPointerDownWallHandle
 }) => {
   const elements = sheet.elements || [];
   const imageOpacity = sheet.imageOpacity ?? 1;
@@ -167,41 +176,32 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [draggingArch, setDraggingArch] = useState<{id: string, startX: number, startY: number, initialX: number, initialY: number} | null>(null);
   const [resizingArch, setResizingArch] = useState<{id: string, startX: number, startY: number, initialW: number, initialH: number} | null>(null);
+  const [draggingWallHandle, setDraggingWallHandle] = useState<{id: string, handle: 'start'|'end'} | null>(null);
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
 
-    // سحب الكاميرات
     if (draggingId && onMoveCamera) {
       const xPct = ((e.clientX - rect.left) / rect.width) * 100;
       const yPct = ((e.clientY - rect.top) / rect.height) * 100;
       onMoveCamera(draggingId, Math.max(0, Math.min(100, xPct)), Math.max(0, Math.min(100, yPct)));
     }
 
-    // سحب العناصر المعمارية بالكامل
     if (draggingArch && onMoveArch) {
       const scaleX = rect.width / CAD_WIDTH;
       const scaleY = rect.height / CAD_HEIGHT;
       const dx = (e.clientX - draggingArch.startX) / scaleX;
       const dy = (e.clientY - draggingArch.startY) / scaleY;
-      
-      const newX = draggingArch.initialX + dx;
-      const newY = draggingArch.initialY + dy;
-      
-      onMoveArch(draggingArch.id, newX, newY);
+      onMoveArch(draggingArch.id, draggingArch.initialX + dx, draggingArch.initialY + dy);
     }
 
-    // تغيير الحجم
     if (resizingArch && onResizeArchMove) {
       const scaleX = rect.width / CAD_WIDTH;
       const scaleY = rect.height / CAD_HEIGHT;
       const dx = (e.clientX - resizingArch.startX) / scaleX;
       const dy = (e.clientY - resizingArch.startY) / scaleY;
-      
-      const newW = Math.max(20, resizingArch.initialW + dx);
-      const newH = Math.max(20, resizingArch.initialH + dy);
-      onResizeArchMove(resizingArch.id, newW, newH);
+      onResizeArchMove(resizingArch.id, Math.max(20, resizingArch.initialW + dx), Math.max(20, resizingArch.initialH + dy));
     }
   };
 
@@ -213,8 +213,8 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
       className="w-full h-full block select-none"
       style={{ backgroundColor: '#ffffff' }}
       onPointerMove={handlePointerMove}
-      onPointerUp={() => { setDraggingId(null); setDraggingArch(null); setResizingArch(null); }}
-      onPointerLeave={() => { setDraggingId(null); setDraggingArch(null); setResizingArch(null); }}
+      onPointerUp={() => { setDraggingId(null); setDraggingArch(null); setResizingArch(null); setDraggingWallHandle(null); }}
+      onPointerLeave={() => { setDraggingId(null); setDraggingArch(null); setResizingArch(null); setDraggingWallHandle(null); }}
     >
       {showGrid && (
         <defs>
@@ -254,16 +254,10 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
                 undefined, 
                 onDoubleClickArch, 
                 (e, archEl) => {
-                  // هذه الدالة تستدعى عند سحب مقبض الزاوية
                   if (onResizeArchStart) onResizeArchStart(e, archEl);
-                  setResizingArch({
-                    id: archEl.id,
-                    startX: e.clientX,
-                    startY: e.clientY,
-                    initialW: archEl.width || 50,
-                    initialH: archEl.height || 50
-                  });
+                  setResizingArch({ id: archEl.id, startX: e.clientX, startY: e.clientY, initialW: archEl.width || 50, initialH: archEl.height || 50 });
                 },
+                onPointerDownWallHandle,
                 resolvedVisibility.texts
               )}
             </g>

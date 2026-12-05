@@ -3,7 +3,7 @@ import { FloorPlanCanvasSvg, CAD_WIDTH, CAD_HEIGHT } from '../documents/FloorPla
 import { PlacedCamera, ProjectData, FloorPlanSheet, ArchElement } from '../../types/project';
 import { 
   MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, Minus, 
-  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw, Columns, Edit3
+  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw, Columns
 } from 'lucide-react';
 
 interface Props {
@@ -21,6 +21,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   
   const draftRef = useRef<ArchElement | null>(null);
   const startRef = useRef<{x: number, y: number} | null>(null);
+  const clipboardRef = useRef<ArchElement | null>(null);
   
   const [draftElement, setDraftElement] = useState<ArchElement | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -38,7 +39,6 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const getPlacedCount = (model: string) => project.floorPlans.reduce((sum, sheet) => sum + (sheet.cameras || []).filter(c => c.model === model).length, 0);
   const getTotalCount = (model: string) => project.cameras.filter(c => c.model === model).length;
 
-  // دالة الترقيم التسلسلي الشامل
   const renumberCameras = (plans: FloorPlanSheet[]) => {
     let counter = 1;
     return plans.map(sheet => ({
@@ -76,6 +76,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   };
 
   const deleteSelected = () => {
+    if (!selectedId) return;
     onChange(prev => {
       let newPlans = prev.floorPlans.map(s => {
         if (s.id !== activeSheet.id) return s;
@@ -91,6 +92,34 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     setSelectedId(null);
     setSelectedKind(null);
   };
+
+  // اختصارات لوحة المفاتيح (نسخ، لصق، حذف)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // تجاهل الأحداث إذا كان المستخدم يكتب في حقل إدخال
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedId) {
+        e.preventDefault();
+        deleteSelected();
+      }
+      if (e.ctrlKey || e.metaKey) {
+        if (e.key === 'c' && selectedKind === 'arch' && selectedId) {
+          const el = activeSheet.elements.find(e => e.id === selectedId);
+          if (el) clipboardRef.current = JSON.parse(JSON.stringify(el));
+        }
+        if (e.key === 'v' && clipboardRef.current && activeTool === 'select') {
+          const newEl = { ...clipboardRef.current, id: `el-${Date.now()}`, x: clipboardRef.current.x + 20, y: clipboardRef.current.y + 20 };
+          onChange(prev => ({
+            ...prev,
+            floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: [...(s.elements||[]), newEl] } : s)
+          }));
+        }
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [selectedId, selectedKind, activeSheet, activeTool]); // تم إضافة التبعيات
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!activeSheet) return;
@@ -112,7 +141,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         y: (y / CAD_HEIGHT) * 100, 
         type: availableCamera.cameraForm || 'WDR_DOME_4MP', 
         rotation: rotation, 
-        label: '', // سيتم تعبئته بواسطة renumberCameras
+        label: '', 
         model: selectedModel, 
         serialNumber: availableCamera.serialNumber 
       };
@@ -153,7 +182,28 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     
     const draft = draftRef.current;
     if (draft.type === 'wall' || draft.type === 'dashed_wall') {
-      draft.x2 = x; draft.y2 = y;
+      const dx = Math.abs(x - startRef.current.x);
+      const dy = Math.abs(y - startRef.current.y);
+      const angle = Math.atan2(dy, dx) * 180 / Math.PI;
+
+      let snapX = x;
+      let snapY = y;
+
+      // محاذاة الجدران (Snapping)
+      if (e.shiftKey) { // ضغط Shift لمحاذاة دقيقة (أفقي أو عمودي أو 45 درجة)
+        if (angle < 22.5 || angle > 157.5) snapY = startRef.current.y; // أفقي
+        else if (angle > 67.5 && angle < 112.5) snapX = startRef.current.x; // عمودي
+        else { // 45 درجة
+           const dist = Math.max(dx, dy);
+           snapX = startRef.current.x + Math.sign(x - startRef.current.x) * dist;
+           snapY = startRef.current.y + Math.sign(y - startRef.current.y) * dist;
+        }
+      } else {
+         // محاذاة تلقائية إذا كان الجدار قريباً جداً من الخط الأفقي أو العمودي
+         if (dy < 15) snapY = startRef.current.y;
+         if (dx < 15) snapX = startRef.current.x;
+      }
+      draft.x2 = snapX; draft.y2 = snapY;
     } else if (['room', 'stairs', 'lift', 'parking', 'column'].includes(draft.type)) {
       draft.x = Math.min(startRef.current.x, x); 
       draft.y = Math.min(startRef.current.y, y);
