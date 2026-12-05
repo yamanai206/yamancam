@@ -3,7 +3,7 @@ import { FloorPlanCanvasSvg, CAD_WIDTH, CAD_HEIGHT } from '../documents/FloorPla
 import { PlacedCamera, ProjectData, FloorPlanSheet, ArchElement } from '../../types/project';
 import { 
   MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, Minus, 
-  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw, Columns
+  LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw, Columns, Edit3
 } from 'lucide-react';
 
 interface Props {
@@ -33,10 +33,12 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const uniqueModels = Array.from(new Set(project.cameras.map(c => c.model))).filter(Boolean);
 
   const selectedElement = selectedKind === 'arch' ? activeSheet?.elements?.find(e => e.id === selectedId) : null;
+  const selectedCamera = selectedKind === 'camera' ? activeSheet?.cameras?.find(c => c.id === selectedId) : null;
 
   const getPlacedCount = (model: string) => project.floorPlans.reduce((sum, sheet) => sum + (sheet.cameras || []).filter(c => c.model === model).length, 0);
   const getTotalCount = (model: string) => project.cameras.filter(c => c.model === model).length;
 
+  // دالة الترقيم التسلسلي الشامل
   const renumberCameras = (plans: FloorPlanSheet[]) => {
     let counter = 1;
     return plans.map(sheet => ({
@@ -110,7 +112,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         y: (y / CAD_HEIGHT) * 100, 
         type: availableCamera.cameraForm || 'WDR_DOME_4MP', 
         rotation: rotation, 
-        label: '', 
+        label: '', // سيتم تعبئته بواسطة renumberCameras
         model: selectedModel, 
         serialNumber: availableCamera.serialNumber 
       };
@@ -245,12 +247,38 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
              <div className="space-y-4">
                <div className="flex items-center justify-between mb-2"><h3 className="text-xs font-bold text-slate-400 uppercase">الطوابق</h3><button onClick={() => {
                   const newSheet = { id: `sheet-${Date.now()}`, floorTitle: `FLOOR ${project.floorPlans.length + 1}`, scale: 'NTS', drawingDate: new Date().toLocaleDateString('en-GB'), elements: [], cameras: [] };
-                  onChange(prev => ({ ...prev, floorPlans: [...prev.floorPlans, newSheet] }));
+                  onChange(prev => {
+                    const newPlans = [...prev.floorPlans, newSheet];
+                    return { ...prev, floorPlans: renumberCameras(newPlans) };
+                  });
                   setActiveSheetId(newSheet.id);
                }} className="text-blue-400 p-1 bg-slate-700 rounded"><Plus className="w-4 h-4" /></button></div>
                <div className="space-y-2">
                  {project.floorPlans.map((sheet) => (
-                   <div key={sheet.id} onClick={() => setActiveSheetId(sheet.id)} className={`flex items-center justify-between p-3 rounded-lg border cursor-pointer ${activeSheetId === sheet.id ? 'bg-blue-600/20 border-blue-500' : 'bg-slate-800 border-slate-700'}`}><span className="text-xs font-semibold">{sheet.floorTitle}</span>{project.floorPlans.length > 1 && <button onClick={(e) => { e.stopPropagation(); onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.filter(s => s.id !== sheet.id) })); if(activeSheetId === sheet.id) setActiveSheetId(project.floorPlans.find(s=>s.id!==sheet.id)!.id) }} className="text-slate-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>}</div>
+                   <div key={sheet.id} className={`flex items-center justify-between p-2 rounded-lg border ${activeSheetId === sheet.id ? 'bg-blue-600/20 border-blue-500' : 'bg-slate-800 border-slate-700'}`}>
+                     <input
+                        type="text"
+                        value={sheet.floorTitle}
+                        onChange={(e) => {
+                          onChange(prev => ({
+                            ...prev,
+                            floorPlans: prev.floorPlans.map(s => s.id === sheet.id ? { ...s, floorTitle: e.target.value } : s)
+                          }));
+                        }}
+                        onClick={() => setActiveSheetId(sheet.id)}
+                        className={`bg-transparent text-xs font-semibold w-32 outline-none focus:border-b border-blue-400 ${activeSheetId === sheet.id ? 'text-white' : 'text-slate-300'}`}
+                     />
+                     {project.floorPlans.length > 1 && (
+                       <button onClick={(e) => {
+                          e.stopPropagation();
+                          onChange(prev => {
+                            const nextPlans = prev.floorPlans.filter(s => s.id !== sheet.id);
+                            return { ...prev, floorPlans: renumberCameras(nextPlans) };
+                          });
+                          if(activeSheetId === sheet.id) setActiveSheetId(project.floorPlans.find(s=>s.id!==sheet.id)!.id);
+                       }} className="text-slate-500 hover:text-red-400"><Trash2 className="w-3.5 h-3.5" /></button>
+                     )}
+                   </div>
                  ))}
                </div>
              </div>
@@ -294,7 +322,9 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         {/* شريط الأدوات السفلي للعنصر المحدد */}
         {selectedId && activeTool === 'select' && (
           <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2 rounded-xl shadow-xl flex items-center gap-3 border border-slate-700 whitespace-nowrap">
-             <span className="text-xs font-bold text-slate-300">تم تحديد عنصر</span>
+             <span className="text-xs font-bold text-slate-300">
+                {selectedKind === 'camera' ? `كاميرا #${selectedCamera?.label}` : 'تم تحديد عنصر'}
+             </span>
              
              {/* خانات الأبعاد للدرج والغرف */}
              {selectedKind === 'arch' && ['room', 'stairs', 'lift', 'parking', 'column'].includes(selectedElement?.type || '') && (
