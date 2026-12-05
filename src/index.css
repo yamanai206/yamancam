@@ -7,7 +7,6 @@
 
 .tabular-nums { font-variant-numeric: tabular-nums; }
 
-/* أبعاد A4 صارمة جداً بدون هوامش خارجية */
 .a4-portrait-sheet {
   width: 794px !important;
   height: 1123px !important;

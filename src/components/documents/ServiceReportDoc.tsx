@@ -27,18 +27,30 @@ export const ServiceReportDoc: React.FC<Props> = ({ project, company, sheetRef }
     >
       <div className="relative w-full">
         <table className="w-full border-collapse" style={{ border: '2.2px solid #000000', tableLayout: 'fixed', fontSize: '12px', boxSizing: 'border-box' }}>
-          <colgroup><col style={{ width: '55%' }} /><col style={{ width: '8%' }} /><col style={{ width: '37%' }} /></colgroup>
+          <colgroup>
+            <col style={{ width: '55%' }} />
+            <col style={{ width: '8%' }} />
+            <col style={{ width: '37%' }} />
+          </colgroup>
           <tbody>
             <tr>
               <td colSpan={3} className="py-4 text-center font-bold tracking-wide" style={{ border: '1.2px solid #000000', fontSize: '15px' }}>SERVICE REPORT</td>
             </tr>
             <tr>
-              <td colSpan={2} className="py-2.5 px-2 font-bold uppercase leading-snug break-words" style={{ border: '1.2px solid #000000', fontSize: '12px' }}>INTEGRATOR NAME : {company.integratorFullEnglishName || 'INTERNATIONAL FIRE PROTECTION SYSTEM LLC'}</td>
-              <td className="py-2.5 px-2 font-bold tabular-nums break-words" style={{ border: '1.2px solid #000000', fontSize: '12px' }}>DATE :{project.reportDate || '--/--/----'}</td>
+              <td colSpan={2} className="py-2.5 px-2 font-bold uppercase leading-snug break-words" style={{ border: '1.2px solid #000000', fontSize: '12px' }}>
+                INTEGRATOR NAME : {company.integratorFullEnglishName || 'INTERNATIONAL FIRE PROTECTION SYSTEM LLC'}
+              </td>
+              <td className="py-2.5 px-2 font-bold tabular-nums break-words" style={{ border: '1.2px solid #000000', fontSize: '12px' }}>
+                DATE :{project.reportDate || '--/--/----'}
+              </td>
             </tr>
             <tr>
-              <td colSpan={2} className="py-2.5 px-2 font-bold uppercase break-words" style={{ border: '1.2px solid #000000', fontSize: '12px' }}>PROJECT NAME : {project.facilityName || '-'}</td>
-              <td className="py-2.5 px-2 font-bold uppercase break-words" style={{ border: '1.2px solid #000000', fontSize: '12px' }}>LOCATION: {project.area || '-'}</td>
+              <td colSpan={2} className="py-2.5 px-2 font-bold uppercase break-words" style={{ border: '1.2px solid #000000', fontSize: '12px' }}>
+                PROJECT NAME : {project.facilityName || '-'}
+              </td>
+              <td className="py-2.5 px-2 font-bold uppercase break-words" style={{ border: '1.2px solid #000000', fontSize: '12px' }}>
+                LOCATION: {project.area || '-'}
+              </td>
             </tr>
             <tr>
               <td colSpan={2} className="py-2 text-center font-bold" style={{ border: '1.2px solid #000000', fontSize: '13px' }}>CHECKLIST:</td>
@@ -108,5 +120,4 @@ export const ServiceReportDoc: React.FC<Props> = ({ project, company, sheetRef }
       </div>
     </div>
   );
-};
 };

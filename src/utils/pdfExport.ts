@@ -62,7 +62,7 @@ export async function exportElementsToPdf(
     document.body.appendChild(tempDiv);
 
     try {
-      // 🔥 skipFonts: true يحل مشكلة الـ CORS مع Google Fonts
+      // skipFonts: true يحل مشكلة الـ CORS مع Google Fonts
       const dataUrl = await toPng(tempDiv, {
         quality: 1.0,
         pixelRatio: 2,
