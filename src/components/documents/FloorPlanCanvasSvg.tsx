@@ -1,11 +1,6 @@
 import React, { useRef, useState } from 'react';
 import {
-  ArchElement,
-  DrawingLayerKey,
-  FloorPlanSheet,
-  LayerVisibility,
-  PlacedCamera,
-  PlacedSymbolType,
+  ArchElement, DrawingLayerKey, FloorPlanSheet, LayerVisibility, PlacedCamera, PlacedSymbolType,
 } from '../../types/project';
 
 export const CAD_WIDTH = 1000;
@@ -19,7 +14,8 @@ export function getArchElementLayer(el: ArchElement): DrawingLayerKey {
   if (el.layer) return el.layer;
   switch (el.type) {
     case 'wall': case 'dashed_wall': case 'room': case 'column': return 'walls';
-    case 'door': case 'window': case 'stairs': case 'lift': case 'parking': return 'openings';
+    case 'door': case 'window': case 'stairs': case 'lift': case 'parking': 
+    case 'rack': case 'shelves': case 'monitor': case 'cabinet': case 'nvr': return 'openings'; // الأجهزة توضع في طبقة الفتحات والأجهزة
     case 'arrow': return 'notes';
     case 'title': return 'texts';
     case 'label': {
@@ -38,8 +34,7 @@ interface Props {
   interactive?: boolean;
   layerVisibility?: Partial<LayerVisibility>;
   lockedLayers?: Partial<Record<DrawingLayerKey, boolean>>;
-  selectedId?: string | null;
-  selectedKind?: 'arch' | 'camera' | null;
+  selectedIds?: string[];
   draftElement?: ArchElement | null;
   onPointerDownArch?: (e: React.PointerEvent, el: ArchElement) => void;
   onDoubleClickArch?: (e: React.MouseEvent, el: ArchElement) => void;
@@ -52,6 +47,7 @@ interface Props {
 }
 
 function renderCameraSvgShape(type: PlacedSymbolType, rotation: number, showFov: boolean) {
+  // ... (نفس الكود السابق) ...
   if (type === 'SYSTEM') {
     return (<g><rect x={-30} y={-11} width={60} height={22} rx={2} fill="#ffffff" stroke="#dc2626" strokeWidth={1.8} /><text x={0} y={4} textAnchor="middle" fill="#0f172a" fontSize={11} fontWeight={800} fontFamily="Arial, sans-serif">SYSTEM</text></g>);
   }
@@ -86,14 +82,18 @@ function renderArchElement(
   const downHandler = interactive && onPointerDownArch ? (e: React.PointerEvent) => onPointerDownArch(e, el) : undefined;
   const dblClickHandler = interactive && onDoubleClickArch ? (e: React.MouseEvent) => onDoubleClickArch(e, el) : undefined;
 
+  const renderResizeHandle = () => (
+    isSelected && interactive && onResizeArchStart && (
+      <rect x={(el.x + (el.width || 50)) - 6} y={(el.y + (el.height || 50)) - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />
+    )
+  );
+
   if (el.type === 'wall' || el.type === 'dashed_wall') {
     const x2 = el.x2 ?? el.x + 100; const y2 = el.y2 ?? el.y; const thickness = el.thickness || 5;
     return (
       <g key={el.id} className={cursorClass} onPointerDown={downHandler}>
         {interactive && <line x1={el.x} y1={el.y} x2={x2} y2={y2} stroke="transparent" strokeWidth={16} />}
         <line x1={el.x} y1={el.y} x2={x2} y2={y2} stroke={stroke} strokeWidth={thickness} strokeDasharray={el.type === 'dashed_wall' ? '8 6' : undefined} strokeLinecap="square" />
-        
-        {/* مقابض نقطة البداية والنهاية */}
         {isSelected && interactive && onPointerDownWallHandle && (
           <>
             <circle cx={el.x} cy={el.y} r={6} fill="#ffffff" stroke="#2563eb" strokeWidth={2} className="cursor-crosshair" onPointerDown={(e) => { e.stopPropagation(); onPointerDownWallHandle(e, el, 'start'); }} />
@@ -110,9 +110,70 @@ function renderArchElement(
       <g key={el.id} className={cursorClass} onPointerDown={downHandler} onDoubleClick={dblClickHandler}>
         <rect x={el.x} y={el.y} width={w} height={h} fill={isSelected ? 'rgba(37, 99, 235, 0.06)' : 'rgba(248, 250, 252, 0.5)'} stroke={stroke} strokeWidth={el.thickness || 3} />
         {showRoomText && lines.map((line, idx) => (<text key={idx} x={el.x + w / 2} y={el.y + h / 2 + (idx - (lines.length - 1) / 2) * (fontSize + 3) + 4} textAnchor="middle" fill="#0f172a" fontSize={fontSize} fontWeight={700} fontFamily="Arial, Cairo, sans-serif" pointerEvents="none">{line}</text>))}
-        {isSelected && interactive && onResizeArchStart && (
-          <rect x={el.x + w - 6} y={el.y + h - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />
-        )}
+        {renderResizeHandle()}
+      </g>
+    );
+  }
+
+  // --- العناصر الجديدة ---
+  if (el.type === 'rack' || el.type === 'shelves' || el.type === 'monitor' || el.type === 'cabinet' || el.type === 'nvr') {
+    const w = el.width || 60; const h = el.height || 80; const rot = el.rotation || 0; const cx = el.x + w / 2; const cy = el.y + h / 2;
+    
+    let innerContent = null;
+    let label = '';
+
+    if (el.type === 'rack') {
+      label = 'RACK';
+      innerContent = (
+        <g>
+          <rect x={el.x + 4} y={el.y + 12} width={w - 8} height={h - 16} fill="none" stroke={stroke} strokeWidth={1} />
+          <line x1={el.x + 4} y1={el.y + h/2} x2={el.x + w - 4} y2={el.y + h/2} stroke={stroke} strokeWidth={1} />
+          <circle cx={el.x + 10} cy={el.y + 8} r={2} fill={stroke} />
+          <circle cx={el.x + w - 10} cy={el.y + 8} r={2} fill={stroke} />
+        </g>
+      );
+    } else if (el.type === 'shelves') {
+      label = 'SHELVES';
+      innerContent = (
+        <g>
+          {Array.from({ length: 4 }).map((_, i) => (
+            <line key={i} x1={el.x + 4} y1={el.y + 10 + (i * (h-20)/3)} x2={el.x + w - 4} y2={el.y + 10 + (i * (h-20)/3)} stroke={stroke} strokeWidth={1.5} />
+          ))}
+        </g>
+      );
+    } else if (el.type === 'monitor') {
+      label = 'MONITOR';
+      innerContent = (
+        <g>
+          <rect x={el.x + 6} y={el.y + 6} width={w - 12} height={h - 20} fill="#e2e8f0" stroke={stroke} strokeWidth={1} />
+          <rect x={cx - 10} y={el.y + h - 10} width={20} height={4} fill={stroke} />
+        </g>
+      );
+    } else if (el.type === 'cabinet') {
+      label = 'CABINET';
+      innerContent = (
+        <g>
+          <rect x={el.x + 4} y={el.y + 4} width={w - 8} height={h - 8} fill="none" stroke={stroke} strokeWidth={1} strokeDasharray="2 2" />
+          <circle cx={el.x + w - 10} cy={cy} r={3} fill={stroke} />
+        </g>
+      );
+    } else if (el.type === 'nvr') {
+      label = 'NVR';
+      innerContent = (
+        <g>
+          <rect x={el.x + 6} y={el.y + 15} width={w - 12} height={h - 20} fill="none" stroke={stroke} strokeWidth={1} />
+          <circle cx={cx} cy={el.y + h/2} r={Math.min(w,h)/6} fill="none" stroke={stroke} strokeWidth={1.5} />
+          <line x1={cx} y1={el.y + h/2} x2={cx} y2={el.y + h/2 - 8} stroke={stroke} strokeWidth={1.5} />
+        </g>
+      );
+    }
+
+    return (
+      <g key={el.id} transform={`rotate(${rot} ${cx} ${cy})`} className={cursorClass} onPointerDown={downHandler}>
+        <rect x={el.x} y={el.y} width={w} height={h} fill="#ffffff" stroke={stroke} strokeWidth={2} rx={2} />
+        {innerContent}
+        <text x={cx} y={el.y + 8} textAnchor="middle" fill={stroke} fontSize={Math.min(10, w/4)} fontWeight={700} fontFamily="Arial, sans-serif">{label}</text>
+        {renderResizeHandle()}
       </g>
     );
   }
@@ -160,9 +221,9 @@ function renderArchElement(
 
 export const FloorPlanCanvasSvg: React.FC<Props> = ({
   sheet, showGrid = false, showFovCones = false, interactive = false,
-  layerVisibility, lockedLayers, selectedId = null, selectedKind = null,
-  draftElement = null, onPointerDownArch, onDoubleClickArch,
-  onPointerDownCamera, onMoveCamera, onMoveArch, onResizeArchStart, onResizeArchMove, onPointerDownWallHandle
+  layerVisibility, lockedLayers, selectedIds = [], draftElement = null, 
+  onPointerDownArch, onDoubleClickArch, onPointerDownCamera, onMoveCamera, onMoveArch, 
+  onResizeArchStart, onResizeArchMove, onPointerDownWallHandle
 }) => {
   const elements = sheet.elements || [];
   const imageOpacity = sheet.imageOpacity ?? 1;
@@ -173,20 +234,12 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
 
   const svgRef = useRef<SVGSVGElement>(null);
   
-  const [draggingId, setDraggingId] = useState<string | null>(null);
   const [draggingArch, setDraggingArch] = useState<{id: string, startX: number, startY: number, initialX: number, initialY: number} | null>(null);
   const [resizingArch, setResizingArch] = useState<{id: string, startX: number, startY: number, initialW: number, initialH: number} | null>(null);
-  const [draggingWallHandle, setDraggingWallHandle] = useState<{id: string, handle: 'start'|'end'} | null>(null);
 
   const handlePointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!svgRef.current) return;
     const rect = svgRef.current.getBoundingClientRect();
-
-    if (draggingId && onMoveCamera) {
-      const xPct = ((e.clientX - rect.left) / rect.width) * 100;
-      const yPct = ((e.clientY - rect.top) / rect.height) * 100;
-      onMoveCamera(draggingId, Math.max(0, Math.min(100, xPct)), Math.max(0, Math.min(100, yPct)));
-    }
 
     if (draggingArch && onMoveArch) {
       const scaleX = rect.width / CAD_WIDTH;
@@ -206,25 +259,11 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
   };
 
   return (
-    <svg
-      ref={svgRef}
-      viewBox={`0 0 ${CAD_WIDTH} ${CAD_HEIGHT}`}
-      preserveAspectRatio="xMidYMid meet"
-      className="w-full h-full block select-none"
-      style={{ backgroundColor: '#ffffff' }}
-      onPointerMove={handlePointerMove}
-      onPointerUp={() => { setDraggingId(null); setDraggingArch(null); setResizingArch(null); setDraggingWallHandle(null); }}
-      onPointerLeave={() => { setDraggingId(null); setDraggingArch(null); setResizingArch(null); setDraggingWallHandle(null); }}
-    >
+    <svg ref={svgRef} viewBox={`0 0 ${CAD_WIDTH} ${CAD_HEIGHT}`} preserveAspectRatio="xMidYMid meet" className="w-full h-full block select-none" style={{ backgroundColor: '#ffffff' }} onPointerMove={handlePointerMove} onPointerUp={() => { setDraggingArch(null); setResizingArch(null); }} onPointerLeave={() => { setDraggingArch(null); setResizingArch(null); }}>
       {showGrid && (
         <defs>
-          <pattern id="cad-grid-sm" width="20" height="20" patternUnits="userSpaceOnUse">
-            <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e2e8f0" strokeWidth="0.6" />
-          </pattern>
-          <pattern id="cad-grid-lg" width="100" height="100" patternUnits="userSpaceOnUse">
-            <rect width="100" height="100" fill="url(#cad-grid-sm)" />
-            <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#cbd5e1" strokeWidth="1" />
-          </pattern>
+          <pattern id="cad-grid-sm" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M 20 0 L 0 0 0 20" fill="none" stroke="#e2e8f0" strokeWidth="0.6" /></pattern>
+          <pattern id="cad-grid-lg" width="100" height="100" patternUnits="userSpaceOnUse"><rect width="100" height="100" fill="url(#cad-grid-sm)" /><path d="M 100 0 L 0 0 0 100" fill="none" stroke="#cbd5e1" strokeWidth="1" /></pattern>
         </defs>
       )}
       {showGrid && <rect width={CAD_WIDTH} height={CAD_HEIGHT} fill="url(#cad-grid-lg)" />}
@@ -238,28 +277,8 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
           const elLayer = getArchElementLayer(el);
           const elInteractive = interactive && !resolvedLocks[elLayer];
           return (
-            <g
-              key={el.id}
-              onPointerDown={(e) => {
-                if (elInteractive && onPointerDownArch) onPointerDownArch(e, el);
-                if (elInteractive && onMoveArch) {
-                  setDraggingArch({ id: el.id, startX: e.clientX, startY: e.clientY, initialX: el.x, initialY: el.y });
-                }
-              }}
-            >
-              {renderArchElement(
-                el, 
-                selectedKind === 'arch' && selectedId === el.id, 
-                elInteractive, 
-                undefined, 
-                onDoubleClickArch, 
-                (e, archEl) => {
-                  if (onResizeArchStart) onResizeArchStart(e, archEl);
-                  setResizingArch({ id: archEl.id, startX: e.clientX, startY: e.clientY, initialW: archEl.width || 50, initialH: archEl.height || 50 });
-                },
-                onPointerDownWallHandle,
-                resolvedVisibility.texts
-              )}
+            <g key={el.id} onPointerDown={(e) => { if (elInteractive && onPointerDownArch) onPointerDownArch(e, el); if (elInteractive && onMoveArch) { setDraggingArch({ id: el.id, startX: e.clientX, startY: e.clientY, initialX: el.x, initialY: el.y }); } }}>
+              {renderArchElement(el, selectedIds.includes(el.id), elInteractive, undefined, onDoubleClickArch, (e, archEl) => { if (onResizeArchStart) onResizeArchStart(e, archEl); setResizingArch({ id: archEl.id, startX: e.clientX, startY: e.clientY, initialW: archEl.width || 50, initialH: archEl.height || 50 }); }, onPointerDownWallHandle, resolvedVisibility.texts)}
             </g>
           );
         })}
@@ -270,11 +289,11 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
         <g>
           {sheet.cameras.map((cam) => {
             const cx = (cam.x / 100) * CAD_WIDTH; const cy = (cam.y / 100) * CAD_HEIGHT;
-            const isSelected = selectedKind === 'camera' && selectedId === cam.id;
+            const isSelected = selectedIds.includes(cam.id);
             const tagWidth = Math.max(20, cam.label.length * 7.5 + 8);
             const camInteractive = interactive && !camerasLocked;
             return (
-              <g key={cam.id} transform={`translate(${cx}, ${cy})`} className={camInteractive ? 'cursor-grab active:cursor-grabbing' : ''} onPointerDown={camInteractive ? (e) => { e.stopPropagation(); if (onPointerDownCamera) onPointerDownCamera(e, cam); if (onMoveCamera) setDraggingId(cam.id); } : undefined}>
+              <g key={cam.id} transform={`translate(${cx}, ${cy})`} className={camInteractive ? 'cursor-grab active:cursor-grabbing' : ''} onPointerDown={camInteractive ? (e) => { e.stopPropagation(); if (onPointerDownCamera) onPointerDownCamera(e, cam); } : undefined}>
                 {isSelected && camInteractive && (<circle cx={0} cy={0} r={21} fill="rgba(37,99,235,0.12)" stroke="#2563eb" strokeWidth={2} strokeDasharray="4 2" />)}
                 {renderCameraSvgShape(cam.type, cam.rotation, showFovCones)}
                 {cam.type !== 'SYSTEM' && (<g transform="translate(-22, -24)"><rect x={-tagWidth / 2} y={-9} width={tagWidth} height={16} fill="#ffffff" stroke="#dc2626" strokeWidth={1.3} /><text x={0} y={3} textAnchor="middle" fill="#0f172a" fontSize={10.5} fontWeight={800} fontFamily="Arial, sans-serif">{cam.label}</text></g>)}

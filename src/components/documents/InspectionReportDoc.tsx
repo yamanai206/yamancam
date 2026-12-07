@@ -114,8 +114,15 @@ export const InspectionReportDoc: React.FC<Props> = ({ project, company, sheetRe
           <tr style={{ backgroundColor: '#cfdcf0', fontSize: '13px', fontFamily: 'Times New Roman, serif' }} className="font-bold uppercase">
             <td className="py-1.5 px-1 tabular-nums break-words" style={{ border: '1px solid #0f172a' }}>{project.fps || '10'}</td>
             <td className="py-1.5 px-1 break-words" style={{ border: '1px solid #0f172a' }}>{displayResolution}</td>
-            <td className="py-1 px-1 leading-tight tabular-nums break-words" style={{ border: '1px solid #0f172a', fontSize: '12px' }}>
-              <div>{project.recordingDateTo || '-'}</div><div>{project.recordingDateFrom || '-'}</div>
+            <td className="py-1 px-1 leading-tight tabular-nums break-words" style={{ border: '1px solid #0f172a', fontSize: '11.5px' }}>
+              {/* عرض تواريخ أجهزة التسجيل */}
+              {project.recorders && project.recorders.length > 0 ? (
+                project.recorders.map(r => (
+                  <div key={r.id}>{r.type}: {r.recordingDate || '-'}</div>
+                ))
+              ) : (
+                <div>-</div>
+              )}
             </td>
             <td className="py-1.5 px-1 break-words" style={{ border: '1px solid #0f172a' }}>{project.recordingDays90 || 'YES'}</td>
             <td className="py-1 px-1 leading-tight tabular-nums break-words" style={{ border: '1px solid #0f172a', fontSize: '11.5px' }}>
@@ -140,6 +147,7 @@ export const InspectionReportDoc: React.FC<Props> = ({ project, company, sheetRe
         </tbody>
       </table>
 
+      {/* ... (باقي الكود كما هو: Maintenance Data, Inspection, Login, Footer) ... */}
       <div className="mt-3 p-[2px]" style={{ border: '2px solid #0f172a', backgroundColor: '#cfdcf0' }}>
         <table className="w-full border-collapse text-center" style={{ border: '1.2px solid #0f172a', tableLayout: 'fixed', boxSizing: 'border-box' }}>
           <colgroup><col style={{ width: '67%' }} /><col style={{ width: '33%' }} /></colgroup>

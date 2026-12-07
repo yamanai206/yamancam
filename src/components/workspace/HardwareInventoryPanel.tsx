@@ -11,13 +11,24 @@ interface Props {
 const inputCls = "w-full rounded-md border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:border-blue-600 bg-white";
 const labelCls = "block text-xs font-semibold text-slate-600 mb-1";
 
+const CAMERA_FORMS = [
+  { value: 'WDR_DOME_4MP', label: 'WDR Dome 4MP' },
+  { value: 'WDR_DOME_4MP_VF', label: 'WDR Dome 4MP VF' },
+  { value: 'DOME_2MP', label: 'Dome 2MP' },
+  { value: 'DOME_4MP', label: 'Dome 4MP' },
+  { value: 'WDR_BULLET_4MP', label: 'WDR Bullet 4MP' },
+  { value: 'WDR_BULLET_4MP_VF', label: 'WDR Bullet 4MP VF' },
+  { value: 'BULLET_2MP', label: 'Bullet 2MP' },
+  { value: 'BULLET_4MP', label: 'Bullet 4MP' },
+  { value: 'BULLET_COLORVU_4MP', label: 'ColorVu Bullet 4MP' },
+];
+
 export const HardwareInventoryPanel: React.FC<Props> = ({ project, onChange }) => {
   
   const update = (key: keyof ProjectData, value: any) => {
     onChange(prev => ({ ...prev, [key]: value }));
   };
 
-  // --- Cameras Handlers ---
   const addCamera = () => {
     const newCam: CameraItem = { id: `cam-${Date.now()}`, model: '', serialNumber: '', location: 'INDOOR', resolution: '4MP', cameraForm: 'WDR_DOME_4MP' };
     update('cameras', [...project.cameras, newCam]);
@@ -29,9 +40,8 @@ export const HardwareInventoryPanel: React.FC<Props> = ({ project, onChange }) =
   };
   const removeCamera = (index: number) => update('cameras', project.cameras.filter((_, i) => i !== index));
 
-  // --- Recorders Handlers ---
   const addRecorder = () => {
-    const newRec: RecorderItem = { id: `rec-${Date.now()}`, type: 'NVR', channels: '16 CH', model: '', serialNumber: '' };
+    const newRec: RecorderItem = { id: `rec-${Date.now()}`, type: 'NVR', channels: '16 CH', model: '', serialNumber: '', recordingDate: '' };
     update('recorders', [...project.recorders, newRec]);
   };
   const updateRecorder = (index: number, key: keyof RecorderItem, val: string) => {
@@ -41,7 +51,6 @@ export const HardwareInventoryPanel: React.FC<Props> = ({ project, onChange }) =
   };
   const removeRecorder = (index: number) => update('recorders', project.recorders.filter((_, i) => i !== index));
 
-  // --- HDD Handlers ---
   const addHdd = () => {
     const newHdd: HddItem = { id: `hdd-${Date.now()}`, quantity: 1, capacityTb: 8 };
     update('hdds', [...project.hdds, newHdd]);
@@ -53,7 +62,6 @@ export const HardwareInventoryPanel: React.FC<Props> = ({ project, onChange }) =
   };
   const removeHdd = (index: number) => update('hdds', project.hdds.filter((_, i) => i !== index));
 
-  // --- UPS Handlers ---
   const addUps = () => {
     const newUps: UpsItem = { id: `ups-${Date.now()}`, quantity: 1, model: '', serialNumber: '' };
     update('ups', [...(project.ups || []), newUps]);
@@ -65,7 +73,6 @@ export const HardwareInventoryPanel: React.FC<Props> = ({ project, onChange }) =
   };
   const removeUps = (index: number) => update('ups', (project.ups || []).filter((_, i) => i !== index));
 
-  // --- Monitor Handlers ---
   const addMonitor = () => {
     const newMon: MonitorItem = { id: `mon-${Date.now()}`, quantity: 1, size: '24' };
     update('monitors', [...(project.monitors || []), newMon]);
@@ -98,6 +105,11 @@ export const HardwareInventoryPanel: React.FC<Props> = ({ project, onChange }) =
                   <option value="OUTDOOR">خارجي</option>
                 </select>
               </div>
+              <div className="w-36">
+                <select value={cam.cameraForm} onChange={e => updateCamera(i, 'cameraForm', e.target.value)} className={inputCls}>
+                  {CAMERA_FORMS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                </select>
+              </div>
               <button onClick={() => removeCamera(i)} className="p-2 text-red-500 hover:bg-red-50 rounded-md"><Trash2 className="w-4 h-4" /></button>
             </div>
           ))}
@@ -113,7 +125,7 @@ export const HardwareInventoryPanel: React.FC<Props> = ({ project, onChange }) =
         </div>
         <div className="p-4 space-y-3">
           {project.recorders.map((rec, i) => (
-            <div key={rec.id} className="flex gap-2 items-center bg-slate-50/50 p-2 rounded-lg border border-slate-200">
+            <div key={rec.id} className="flex flex-wrap gap-2 items-center bg-slate-50/50 p-2 rounded-lg border border-slate-200">
               <div className="w-24">
                 <select value={rec.type} onChange={e => updateRecorder(i, 'type', e.target.value)} className={inputCls}>
                   <option value="NVR">NVR</option>
@@ -122,8 +134,9 @@ export const HardwareInventoryPanel: React.FC<Props> = ({ project, onChange }) =
                 </select>
               </div>
               <div className="w-24"><input type="text" placeholder="Channels" value={rec.channels} onChange={e => updateRecorder(i, 'channels', e.target.value.toUpperCase())} className={inputCls} dir="ltr" /></div>
-              <div className="flex-1"><input type="text" placeholder="Model" value={rec.model} onChange={e => updateRecorder(i, 'model', e.target.value.toUpperCase())} className={inputCls} dir="ltr" /></div>
-              <div className="flex-1"><input type="text" placeholder="Serial Number" value={rec.serialNumber} onChange={e => updateRecorder(i, 'serialNumber', e.target.value.toUpperCase())} className={inputCls} dir="ltr" /></div>
+              <div className="flex-1 min-w-[150px]"><input type="text" placeholder="Model" value={rec.model} onChange={e => updateRecorder(i, 'model', e.target.value.toUpperCase())} className={inputCls} dir="ltr" /></div>
+              <div className="flex-1 min-w-[150px]"><input type="text" placeholder="Serial Number" value={rec.serialNumber} onChange={e => updateRecorder(i, 'serialNumber', e.target.value.toUpperCase())} className={inputCls} dir="ltr" /></div>
+              <div className="w-36"><input type="text" placeholder="تاريخ التسجيل (DD/MM/YYYY)" value={rec.recordingDate || ''} onChange={e => updateRecorder(i, 'recordingDate', e.target.value)} className={inputCls} dir="ltr" /></div>
               <button onClick={() => removeRecorder(i)} className="p-2 text-red-500 hover:bg-red-50 rounded-md"><Trash2 className="w-4 h-4" /></button>
             </div>
           ))}
