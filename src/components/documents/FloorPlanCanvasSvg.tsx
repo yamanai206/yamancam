@@ -15,7 +15,7 @@ export function getArchElementLayer(el: ArchElement): DrawingLayerKey {
   switch (el.type) {
     case 'wall': case 'dashed_wall': case 'room': case 'column': return 'walls';
     case 'door': case 'window': case 'stairs': case 'lift': case 'parking': 
-    case 'rack': case 'shelves': case 'monitor': case 'cabinet': case 'nvr': return 'openings'; // الأجهزة توضع في طبقة الفتحات والأجهزة
+    case 'rack': case 'shelves': case 'monitor': case 'cabinet': case 'nvr': return 'openings';
     case 'arrow': return 'notes';
     case 'title': return 'texts';
     case 'label': {
@@ -46,10 +46,10 @@ interface Props {
   onPointerDownWallHandle?: (e: React.PointerEvent, el: ArchElement, handle: 'start' | 'end') => void;
 }
 
-function renderCameraSvgShape(type: PlacedSymbolType, rotation: number, showFov: boolean) {
-  // ... (نفس الكود السابق) ...
+function renderCameraSvgShape(type: PlacedSymbolType, rotation: number, showFov: boolean, color: string) {
+  const strokeColor = color || '#0f172a';
   if (type === 'SYSTEM') {
-    return (<g><rect x={-30} y={-11} width={60} height={22} rx={2} fill="#ffffff" stroke="#dc2626" strokeWidth={1.8} /><text x={0} y={4} textAnchor="middle" fill="#0f172a" fontSize={11} fontWeight={800} fontFamily="Arial, sans-serif">SYSTEM</text></g>);
+    return (<g><rect x={-30} y={-11} width={60} height={22} rx={2} fill="#ffffff" stroke={strokeColor} strokeWidth={1.8} /><text x={0} y={4} textAnchor="middle" fill={strokeColor} fontSize={11} fontWeight={800} fontFamily="Arial, sans-serif">SYSTEM</text></g>);
   }
   const isDome = type === 'WDR_DOME_4MP' || type === 'WDR_DOME_4MP_VF' || type === 'DOME_2MP' || type === 'DOME_4MP';
   const isVf = type === 'WDR_DOME_4MP_VF' || type === 'WDR_BULLET_4MP_VF';
@@ -58,14 +58,15 @@ function renderCameraSvgShape(type: PlacedSymbolType, rotation: number, showFov:
   const fovCone = showFov ? (<path d={ isDome ? (isVf ? 'M 0 0 L -22 -74 A 78 78 0 0 1 22 -74 Z' : 'M 0 0 L -24 -56 A 60 60 0 0 1 24 -56 Z') : (isVf ? 'M 12 0 L 88 -24 A 92 92 0 0 1 88 24 Z' : 'M 10 0 L 66 -26 A 70 70 0 0 1 66 26 Z') } fill={fovFill} stroke={fovStroke} strokeWidth={0.9} strokeDasharray="3 2" pointerEvents="none" />) : null;
 
   if (isDome) {
-    if (type === 'WDR_DOME_4MP_VF') return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={15.2} fill="#f5f3ff" stroke="#7c3aed" strokeWidth={1.7} strokeDasharray="4 1.5" /><circle cx={0} cy={0} r={11.8} fill="#ffffff" stroke="#dc2626" strokeWidth={1.6} /><circle cx={0} cy={0} r={8.2} fill="#0284c7" /><path d="M 0 -14.5 L 5.5 -4 L -5.5 -4 Z" fill="#ffffff" opacity={0.94} /><circle cx={0} cy={0} r={4} fill="none" stroke="#ffffff" strokeWidth={1.2} /><circle cx={0} cy={0} r={1.6} fill="#7c3aed" /></g>);
-    if (type === 'WDR_DOME_4MP') return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={14} fill="#ffffff" stroke="#dc2626" strokeWidth={2} /><circle cx={0} cy={0} r={11.4} fill="none" stroke="#38bdf8" strokeWidth={1.1} /><circle cx={0} cy={0} r={9.2} fill="#1d4ed8" /><path d="M 0 -13.5 L 5.5 -3.5 L -5.5 -3.5 Z" fill="#ffffff" opacity={0.92} /><circle cx={0} cy={0} r={2.8} fill="#ffffff" /></g>);
-    const ringColor = type === 'DOME_4MP' ? '#1d4ed8' : '#dc2626'; const fillColor = type === 'DOME_4MP' ? '#1d4ed8' : '#dc2626'; const innerBg = type === 'DOME_4MP' ? '#dbeafe' : '#fee2e2';
+    if (type === 'WDR_DOME_4MP_VF') return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={15.2} fill="#f5f3ff" stroke="#7c3aed" strokeWidth={1.7} strokeDasharray="4 1.5" /><circle cx={0} cy={0} r={11.8} fill="#ffffff" stroke={strokeColor} strokeWidth={1.6} /><circle cx={0} cy={0} r={8.2} fill="#0284c7" /><path d="M 0 -14.5 L 5.5 -4 L -5.5 -4 Z" fill="#ffffff" opacity={0.94} /><circle cx={0} cy={0} r={4} fill="none" stroke="#ffffff" strokeWidth={1.2} /><circle cx={0} cy={0} r={1.6} fill="#7c3aed" /></g>);
+    if (type === 'WDR_DOME_4MP') return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={14} fill="#ffffff" stroke={strokeColor} strokeWidth={2} /><circle cx={0} cy={0} r={11.4} fill="none" stroke="#38bdf8" strokeWidth={1.1} /><circle cx={0} cy={0} r={9.2} fill="#1d4ed8" /><path d="M 0 -13.5 L 5.5 -3.5 L -5.5 -3.5 Z" fill="#ffffff" opacity={0.92} /><circle cx={0} cy={0} r={2.8} fill="#ffffff" /></g>);
+    const ringColor = type === 'DOME_4MP' ? '#1d4ed8' : strokeColor; const fillColor = type === 'DOME_4MP' ? '#1d4ed8' : strokeColor; const innerBg = type === 'DOME_4MP' ? '#dbeafe' : '#fee2e2';
     return (<g transform={`rotate(${rotation})`}>{fovCone}<circle cx={0} cy={0} r={14} fill={innerBg} stroke={ringColor} strokeWidth={2} /><circle cx={0} cy={0} r={9.5} fill={fillColor} /><path d="M 0 -13.5 L 5.5 -3.5 L -5.5 -3.5 Z" fill="#ffffff" opacity={0.9} /><circle cx={0} cy={0} r={2.8} fill="#ffffff" /></g>);
   }
-  if (type === 'WDR_BULLET_4MP_VF') return (<g transform={`rotate(${rotation})`}>{fovCone}<line x1={-15} y1={0} x2={-10} y2={0} stroke="#7c3aed" strokeWidth={2.1} /><line x1={-15} y1={-6} x2={-15} y2={6} stroke="#7c3aed" strokeWidth={2.1} /><rect x={-10} y={-7.5} width={16.5} height={15} rx={1.5} fill="#f5f3ff" stroke="#7c3aed" strokeWidth={1.8} /><rect x={0.2} y={-7.5} width={3.6} height={15} fill="#dc2626" /><circle cx={-4.6} cy={0} r={2.2} fill="#0284c7" /><polygon points="6.5,-5.5 15,-9 15,9 6.5,5.5" fill="#ffffff" stroke="#dc2626" strokeWidth={1.7} /></g>);
-  let bodyFill = '#1e1b6b'; let strokeColor = '#0f172a';
-  if (type === 'WDR_BULLET_4MP') { bodyFill = '#ffffff'; strokeColor = '#dc2626'; } else if (type === 'BULLET_2MP') { bodyFill = '#111827'; strokeColor = '#111827'; } else if (type === 'BULLET_4MP') { bodyFill = '#1d4ed8'; strokeColor = '#dc2626'; }
+  if (type === 'WDR_BULLET_4MP_VF') return (<g transform={`rotate(${rotation})`}>{fovCone}<line x1={-15} y1={0} x2={-10} y2={0} stroke="#7c3aed" strokeWidth={2.1} /><line x1={-15} y1={-6} x2={-15} y2={6} stroke="#7c3aed" strokeWidth={2.1} /><rect x={-10} y={-7.5} width={16.5} height={15} rx={1.5} fill="#f5f3ff" stroke="#7c3aed" strokeWidth={1.8} /><rect x={0.2} y={-7.5} width={3.6} height={15} fill={strokeColor} /><circle cx={-4.6} cy={0} r={2.2} fill="#0284c7" /><polygon points="6.5,-5.5 15,-9 15,9 6.5,5.5" fill="#ffffff" stroke={strokeColor} strokeWidth={1.7} /></g>);
+  
+  let bodyFill = '#1e1b6b'; 
+  if (type === 'WDR_BULLET_4MP') { bodyFill = '#ffffff'; } else if (type === 'BULLET_2MP') { bodyFill = '#111827'; } else if (type === 'BULLET_4MP') { bodyFill = '#1d4ed8'; }
   return (<g transform={`rotate(${rotation})`}>{fovCone}<line x1={-13} y1={0} x2={-7} y2={0} stroke={strokeColor} strokeWidth={2.2} /><line x1={-13} y1={-6} x2={-13} y2={6} stroke={strokeColor} strokeWidth={2.2} /><rect x={-7} y={-7} width={14} height={14} rx={1.5} fill={bodyFill} stroke={strokeColor} strokeWidth={1.8} /><polygon points="7,-5 14,-8 14,8 7,5" fill={bodyFill} stroke={strokeColor} strokeWidth={1.6} />{type === 'WDR_BULLET_4MP' && <circle cx={0} cy={0} r={2.2} fill="#0284c7" />}{type === 'BULLET_COLORVU_4MP' && <circle cx={0} cy={0} r={2.2} fill="#60a5fa" />}</g>);
 }
 
@@ -109,63 +110,32 @@ function renderArchElement(
     return (
       <g key={el.id} className={cursorClass} onPointerDown={downHandler} onDoubleClick={dblClickHandler}>
         <rect x={el.x} y={el.y} width={w} height={h} fill={isSelected ? 'rgba(37, 99, 235, 0.06)' : 'rgba(248, 250, 252, 0.5)'} stroke={stroke} strokeWidth={el.thickness || 3} />
-        {showRoomText && lines.map((line, idx) => (<text key={idx} x={el.x + w / 2} y={el.y + h / 2 + (idx - (lines.length - 1) / 2) * (fontSize + 3) + 4} textAnchor="middle" fill="#0f172a" fontSize={fontSize} fontWeight={700} fontFamily="Arial, Cairo, sans-serif" pointerEvents="none">{line}</text>))}
+        {showRoomText && lines.map((line, idx) => (<text key={idx} x={el.x + w / 2} y={el.y + h / 2 + (idx - (lines.length - 1) / 2) * (fontSize + 3) + 4} textAnchor="middle" fill={stroke} fontSize={fontSize} fontWeight={700} fontFamily="Arial, Cairo, sans-serif" pointerEvents="none">{line}</text>))}
         {renderResizeHandle()}
       </g>
     );
   }
 
-  // --- العناصر الجديدة ---
   if (el.type === 'rack' || el.type === 'shelves' || el.type === 'monitor' || el.type === 'cabinet' || el.type === 'nvr') {
     const w = el.width || 60; const h = el.height || 80; const rot = el.rotation || 0; const cx = el.x + w / 2; const cy = el.y + h / 2;
     
-    let innerContent = null;
-    let label = '';
+    let innerContent = null; let label = '';
 
     if (el.type === 'rack') {
       label = 'RACK';
-      innerContent = (
-        <g>
-          <rect x={el.x + 4} y={el.y + 12} width={w - 8} height={h - 16} fill="none" stroke={stroke} strokeWidth={1} />
-          <line x1={el.x + 4} y1={el.y + h/2} x2={el.x + w - 4} y2={el.y + h/2} stroke={stroke} strokeWidth={1} />
-          <circle cx={el.x + 10} cy={el.y + 8} r={2} fill={stroke} />
-          <circle cx={el.x + w - 10} cy={el.y + 8} r={2} fill={stroke} />
-        </g>
-      );
+      innerContent = (<g><rect x={el.x + 4} y={el.y + 12} width={w - 8} height={h - 16} fill="none" stroke={stroke} strokeWidth={1} /><line x1={el.x + 4} y1={el.y + h/2} x2={el.x + w - 4} y2={el.y + h/2} stroke={stroke} strokeWidth={1} /><circle cx={el.x + 10} cy={el.y + 8} r={2} fill={stroke} /><circle cx={el.x + w - 10} cy={el.y + 8} r={2} fill={stroke} /></g>);
     } else if (el.type === 'shelves') {
       label = 'SHELVES';
-      innerContent = (
-        <g>
-          {Array.from({ length: 4 }).map((_, i) => (
-            <line key={i} x1={el.x + 4} y1={el.y + 10 + (i * (h-20)/3)} x2={el.x + w - 4} y2={el.y + 10 + (i * (h-20)/3)} stroke={stroke} strokeWidth={1.5} />
-          ))}
-        </g>
-      );
+      innerContent = (<g>{Array.from({ length: 4 }).map((_, i) => (<line key={i} x1={el.x + 4} y1={el.y + 10 + (i * (h-20)/3)} x2={el.x + w - 4} y2={el.y + 10 + (i * (h-20)/3)} stroke={stroke} strokeWidth={1.5} />))}</g>);
     } else if (el.type === 'monitor') {
       label = 'MONITOR';
-      innerContent = (
-        <g>
-          <rect x={el.x + 6} y={el.y + 6} width={w - 12} height={h - 20} fill="#e2e8f0" stroke={stroke} strokeWidth={1} />
-          <rect x={cx - 10} y={el.y + h - 10} width={20} height={4} fill={stroke} />
-        </g>
-      );
+      innerContent = (<g><rect x={el.x + 6} y={el.y + 6} width={w - 12} height={h - 20} fill="none" stroke={stroke} strokeWidth={1} /><rect x={cx - 10} y={el.y + h - 10} width={20} height={4} fill={stroke} /></g>);
     } else if (el.type === 'cabinet') {
       label = 'CABINET';
-      innerContent = (
-        <g>
-          <rect x={el.x + 4} y={el.y + 4} width={w - 8} height={h - 8} fill="none" stroke={stroke} strokeWidth={1} strokeDasharray="2 2" />
-          <circle cx={el.x + w - 10} cy={cy} r={3} fill={stroke} />
-        </g>
-      );
+      innerContent = (<g><rect x={el.x + 4} y={el.y + 4} width={w - 8} height={h - 8} fill="none" stroke={stroke} strokeWidth={1} strokeDasharray="2 2" /><circle cx={el.x + w - 10} cy={cy} r={3} fill={stroke} /></g>);
     } else if (el.type === 'nvr') {
       label = 'NVR';
-      innerContent = (
-        <g>
-          <rect x={el.x + 6} y={el.y + 15} width={w - 12} height={h - 20} fill="none" stroke={stroke} strokeWidth={1} />
-          <circle cx={cx} cy={el.y + h/2} r={Math.min(w,h)/6} fill="none" stroke={stroke} strokeWidth={1.5} />
-          <line x1={cx} y1={el.y + h/2} x2={cx} y2={el.y + h/2 - 8} stroke={stroke} strokeWidth={1.5} />
-        </g>
-      );
+      innerContent = (<g><rect x={el.x + 6} y={el.y + 15} width={w - 12} height={h - 20} fill="none" stroke={stroke} strokeWidth={1} /><circle cx={cx} cy={el.y + h/2} r={Math.min(w,h)/6} fill="none" stroke={stroke} strokeWidth={1.5} /><line x1={cx} y1={el.y + h/2} x2={cx} y2={el.y + h/2 - 8} stroke={stroke} strokeWidth={1.5} /></g>);
     }
 
     return (
@@ -205,7 +175,7 @@ function renderArchElement(
 
   if (el.type === 'column') {
     const w = el.width || 18; const h = el.height || 18;
-    return (<g key={el.id} className={cursorClass} onPointerDown={downHandler}><rect x={el.x} y={el.y} width={w} height={h} fill={isSelected ? '#2563eb' : '#0f172a'} stroke={stroke} strokeWidth={1} />{isSelected && interactive && onResizeArchStart && (<rect x={el.x + w - 6} y={el.y + h - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />)}</g>);
+    return (<g key={el.id} className={cursorClass} onPointerDown={downHandler}><rect x={el.x} y={el.y} width={w} height={h} fill={isSelected ? '#2563eb' : stroke} stroke={stroke} strokeWidth={1} />{isSelected && interactive && onResizeArchStart && (<rect x={el.x + w - 6} y={el.y + h - 6} width={12} height={12} fill="#2563eb" stroke="#ffffff" strokeWidth={2} className="cursor-nwse-resize" onPointerDown={(e) => { e.stopPropagation(); onResizeArchStart(e, el); }} />)}</g>);
   }
 
   const isTitle = el.type === 'title'; const fontSize = el.fontSize || (isTitle ? 18 : 13); const fontWeight = el.fontWeight === 'normal' ? 500 : 700; const rot = el.rotation || 0; const rawText = (el.label || (isTitle ? 'FLOOR TITLE' : 'TEXT LABEL')).trim() || (isTitle ? 'FLOOR TITLE' : 'TEXT'); const lines = rawText.split('\n'); const lineHeight = fontSize * 1.32; const maxChars = Math.max(4, ...lines.map((l) => l.length)); const padX = isTitle ? 14 : 8; const padY = isTitle ? 7 : 5; const estTextW = Math.max(fontSize * 3.5, maxChars * fontSize * 0.66); const boxW = estTextW + padX * 2; const boxH = lines.length * lineHeight + padY * 2;
@@ -295,8 +265,8 @@ export const FloorPlanCanvasSvg: React.FC<Props> = ({
             return (
               <g key={cam.id} transform={`translate(${cx}, ${cy})`} className={camInteractive ? 'cursor-grab active:cursor-grabbing' : ''} onPointerDown={camInteractive ? (e) => { e.stopPropagation(); if (onPointerDownCamera) onPointerDownCamera(e, cam); } : undefined}>
                 {isSelected && camInteractive && (<circle cx={0} cy={0} r={21} fill="rgba(37,99,235,0.12)" stroke="#2563eb" strokeWidth={2} strokeDasharray="4 2" />)}
-                {renderCameraSvgShape(cam.type, cam.rotation, showFovCones)}
-                {cam.type !== 'SYSTEM' && (<g transform="translate(-22, -24)"><rect x={-tagWidth / 2} y={-9} width={tagWidth} height={16} fill="#ffffff" stroke="#dc2626" strokeWidth={1.3} /><text x={0} y={3} textAnchor="middle" fill="#0f172a" fontSize={10.5} fontWeight={800} fontFamily="Arial, sans-serif">{cam.label}</text></g>)}
+                {renderCameraSvgShape(cam.type, cam.rotation, showFovCones, cam.color)}
+                {cam.type !== 'SYSTEM' && (<g transform="translate(-22, -24)"><rect x={-tagWidth / 2} y={-9} width={tagWidth} height={16} fill="#ffffff" stroke={cam.color || '#dc2626'} strokeWidth={1.3} /><text x={0} y={3} textAnchor="middle" fill={cam.color || '#0f172a'} fontSize={10.5} fontWeight={800} fontFamily="Arial, sans-serif">{cam.label}</text></g>)}
               </g>
             );
           })}

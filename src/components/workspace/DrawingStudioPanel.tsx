@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { FloorPlanCanvasSvg, CAD_WIDTH, CAD_HEIGHT } from '../documents/FloorPlanCanvasSvg';
-import { PlacedCamera, ProjectData, FloorPlanSheet, ArchElement } from '../../types/project';
+import { PlacedCamera, ProjectData, FloorPlanSheet, ArchElement, PlacedSymbolType } from '../../types/project';
 import { 
   MousePointer2, Camera, Trash2, Square, DoorOpen, Maximize, Type, Minus, 
   LayoutGrid, MoveUpRight, Map, Plus, RotateCcw, RotateCw, Columns, Copy, Clipboard,
@@ -14,6 +14,19 @@ interface Props {
 
 type ToolType = 'select' | 'wall' | 'dashed_wall' | 'room' | 'door' | 'window' | 'stairs' | 'lift' | 'parking' | 'column' | 'text' | 'camera' 
   | 'rack' | 'shelves' | 'monitor' | 'cabinet' | 'nvr';
+
+const CAMERA_ICONS: { value: PlacedSymbolType, label: string }[] = [
+  { value: 'WDR_DOME_4MP', label: 'WDR Dome 4MP' },
+  { value: 'WDR_DOME_4MP_VF', label: 'WDR Dome 4MP VF' },
+  { value: 'DOME_2MP', label: 'Dome 2MP' },
+  { value: 'DOME_4MP', label: 'Dome 4MP' },
+  { value: 'WDR_BULLET_4MP', label: 'WDR Bullet 4MP' },
+  { value: 'WDR_BULLET_4MP_VF', label: 'WDR Bullet 4MP VF' },
+  { value: 'BULLET_2MP', label: 'Bullet 2MP' },
+  { value: 'BULLET_4MP', label: 'Bullet 4MP' },
+  { value: 'BULLET_COLORVU_4MP', label: 'ColorVu Bullet 4MP' },
+  { value: 'SYSTEM', label: 'System' },
+];
 
 export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const [activeSheetId, setActiveSheetId] = useState<string>(project.floorPlans[0]?.id || '');
@@ -208,7 +221,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       const newCamera: PlacedCamera = { 
         id: `cam-${Date.now()}`, x: (x / CAD_WIDTH) * 100, y: (y / CAD_HEIGHT) * 100, 
         type: availableCamera.cameraForm || 'WDR_DOME_4MP', rotation: rotation, label: '', 
-        model: selectedModel, serialNumber: availableCamera.serialNumber 
+        model: selectedModel, serialNumber: availableCamera.serialNumber, color: '#0f172a'
       };
       
       let newPlans = project.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: [...(s.cameras || []), newCamera] } : s);
@@ -253,12 +266,12 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     if (draft.type === 'wall' || draft.type === 'dashed_wall') {
       const dx = x - startRef.current.x;
       const dy = y - startRef.current.y;
-      const angle = Math.atan2(dy, dx) * 180 / Math.PI;
       
       let snapX = x;
       let snapY = y;
 
       if (e.shiftKey) {
+        const angle = Math.atan2(dy, dx) * 180 / Math.PI;
         if (angle > -22.5 && angle <= 22.5) { snapY = startRef.current.y; }
         else if (angle > 22.5 && angle <= 67.5) { const len = Math.max(Math.abs(dx), Math.abs(dy)); snapX = startRef.current.x + len; snapY = startRef.current.y + len; }
         else if (angle > 67.5 && angle <= 112.5) { snapX = startRef.current.x; }
@@ -268,8 +281,9 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         else if (angle > -112.5 && angle <= -67.5) { snapX = startRef.current.x; }
         else if (angle > -67.5 && angle <= -22.5) { const len = Math.max(Math.abs(dx), Math.abs(dy)); snapX = startRef.current.x + len; snapY = startRef.current.y - len; }
       } else {
-        if (Math.abs(angle) < 15 || Math.abs(Math.abs(angle) - 180) < 15) snapY = startRef.current.y;
-        if (Math.abs(Math.abs(angle) - 90) < 15) snapX = startRef.current.x;
+        // محاذاة بالبكسل (Snapping) دقيقة جداً للخطوط الأفقية والعمودية
+        if (Math.abs(dx) < 15) snapX = startRef.current.x; // عمودي
+        if (Math.abs(dy) < 15) snapY = startRef.current.y; // أفقي
       }
       draft.x2 = snapX; draft.y2 = snapY;
     } else if (['room', 'stairs', 'lift', 'parking', 'column'].includes(draft.type)) {
@@ -295,7 +309,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     setDraftElement(null);
   };
 
-  const handleMoveMultipleArch = (id: string, newX: number, newY: number) => {
+  const handleMoveArch = (id: string, newX: number, newY: number) => {
     onChange(prev => ({
       ...prev,
       floorPlans: prev.floorPlans.map(s => {
@@ -315,6 +329,41 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     }));
   };
 
+  const handleWallHandleDrag = (e: React.PointerEvent, el: ArchElement, handle: 'start'|'end') => {
+    const startX = e.clientX; const startY = e.clientY;
+    const initialX = el.x; const initialY = el.y; const initialX2 = el.x2; const initialY2 = el.y2;
+    const container = e.currentTarget.closest('.relative') as HTMLElement;
+    if (!container) return;
+    const rect = container.getBoundingClientRect();
+
+    const onMouseMove = (moveEvent: MouseEvent) => {
+      const dx = ((moveEvent.clientX - startX) / rect.width) * CAD_WIDTH;
+      const dy = ((moveEvent.clientY - startY) / rect.height) * CAD_HEIGHT;
+      
+      const newEl = { ...el };
+      if (handle === 'start') {
+        newEl.x = initialX + dx; newEl.y = initialY + dy;
+      } else {
+        newEl.x2 = (initialX2 || initialX) + dx; newEl.y2 = (initialY2 || initialY) + dy;
+      }
+      
+      // تحديث فوري
+      onChange(prev => ({
+        ...prev,
+        floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: (s.elements||[]).map(item => item.id === el.id ? newEl : item) } : s)
+      }));
+    };
+
+    const onMouseUp = () => {
+      window.removeEventListener('mousemove', onMouseMove);
+      window.removeEventListener('mouseup', onMouseUp);
+      commitChange(project.floorPlans);
+    };
+
+    window.addEventListener('mousemove', onMouseMove);
+    window.addEventListener('mouseup', onMouseUp);
+  };
+
   if (!activeSheet) return <div className="p-8 text-center text-slate-500">لا توجد مخططات مضافة.</div>;
 
   return (
@@ -327,7 +376,6 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
             </button>
           ))}
         </div>
-
         <div className="flex-1 overflow-y-auto p-4 space-y-6">
           {activeLayerTab === 'tools' && (
             <div className="space-y-4">
@@ -418,8 +466,9 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
                 onMoveCamera={(id, x, y) => {
                   onChange(prev => ({ ...prev, floorPlans: prev.floorPlans.map(s => s.id === activeSheet.id ? { ...s, cameras: (s.cameras || []).map(c => c.id === id ? { ...c, x, y } : c) } : s) }));
                 }} 
-                onMoveArch={handleMoveMultipleArch}
+                onMoveArch={handleMoveArch}
                 onResizeArchMove={handleResizeArch}
+                onPointerDownWallHandle={handleWallHandleDrag}
                 onPointerDownArch={(e, el) => { 
                   if (activeTool === 'select') { 
                     if (e.shiftKey) {
@@ -445,7 +494,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         </div>
         
         {selectedIds.length > 0 && activeTool === 'select' && (
-          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2 rounded-xl shadow-xl flex items-center gap-3 border border-slate-700 whitespace-nowrap">
+          <div className="absolute bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2 rounded-xl shadow-xl flex items-center gap-3 border border-slate-700 whitespace-nowrap z-20">
              <span className="text-xs font-bold text-slate-300">
                 {selectedIds.length > 1 ? `تم تحديد ${selectedIds.length} عناصر` : (selectedKind === 'camera' ? `كاميرا #${selectedCamera?.label}` : 'تم تحديد عنصر')}
              </span>
@@ -467,6 +516,23 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
                 <div className="flex items-center gap-2 border-x border-slate-700 px-3">
                    <span className="text-[10px] text-slate-400">النص</span>
                    <input type="text" className="bg-slate-800 text-white text-xs px-2 py-0.5 rounded w-48" value={selectedElement.label || ''} onChange={(e) => updateSelectedElement({ label: e.target.value })} />
+                </div>
+             )}
+
+             {selectedIds.length === 1 && selectedKind === 'camera' && (
+                <div className="flex items-center gap-2 border-x border-slate-700 px-3">
+                   <span className="text-[10px] text-slate-400">الأيقونة</span>
+                   <select value={selectedCamera?.type} onChange={(e) => updateSelectedElement({ type: e.target.value })} className="bg-slate-800 text-white text-xs px-1 py-0.5 rounded outline-none">
+                      {CAMERA_ICONS.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                   </select>
+                </div>
+             )}
+
+             {/* منتقي الألوان */}
+             {selectedIds.length === 1 && (
+                <div className="flex items-center gap-2 border-x border-slate-700 px-3">
+                   <span className="text-[10px] text-slate-400">اللون</span>
+                   <input type="color" value={(selectedKind === 'camera' ? selectedCamera?.color : selectedElement?.color) || '#0f172a'} onChange={(e) => updateSelectedElement({ color: e.target.value })} className="w-6 h-6 p-0 border-0 rounded cursor-pointer bg-transparent" />
                 </div>
              )}
 
