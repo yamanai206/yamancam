@@ -10,14 +10,28 @@ interface Props {
   registerPageRef?: (index: number, el: HTMLDivElement | null) => void;
 }
 
+// قاموس لترجمة أسماء الأنواع إلى أسماء مفهومة للليجند
+const TYPE_LABELS: Record<string, string> = {
+  'WDR_DOME_4MP': '4MP WDR Dome',
+  'WDR_DOME_4MP_VF': '4MP WDR Dome VF',
+  'DOME_2MP': '2MP Dome',
+  'DOME_4MP': '4MP Dome',
+  'WDR_BULLET_4MP': '4MP WDR Bullet',
+  'WDR_BULLET_4MP_VF': '4MP WDR Bullet VF',
+  'BULLET_2MP': '2MP Bullet',
+  'BULLET_4MP': '4MP Bullet',
+  'BULLET_COLORVU_4MP': '4MP ColorVu Bullet',
+  'SYSTEM': 'System',
+};
+
 export const DrawingSheetDoc: React.FC<Props> = ({ project, company, sheets, registerPageRef }) => {
   const activeSheets = sheets || project.floorPlans || [];
 
   return (
     <div className="flex flex-col items-center gap-6">
       {activeSheets.map((sheet, idx) => {
-        // استخراج الموديلات الفريدة الموجودة في هذا المخطط فقط
-        const uniqueModels = Array.from(new Set(sheet.cameras.map(c => c.model || 'UNKNOWN')));
+        // تجميع الكاميرات حسب النوع (Type) لعرضها في الليجند
+        const uniqueTypes = Array.from(new Set(sheet.cameras.map(c => c.type || 'SYSTEM')));
 
         return (
           <div
@@ -59,23 +73,25 @@ export const DrawingSheetDoc: React.FC<Props> = ({ project, company, sheets, reg
                   <table className="w-full border-collapse" style={{ tableLayout: 'fixed', fontSize: '7.4px' }}>
                     <colgroup><col style={{ width: '24%' }} /><col style={{ width: '58%' }} /><col style={{ width: '18%' }} /></colgroup>
                     <tbody>
-                      {uniqueModels.map((model) => {
-                        const cams = sheet.cameras.filter(c => (c.model || 'UNKNOWN') === model);
+                      {uniqueTypes.map((type) => {
+                        const cams = sheet.cameras.filter(c => (c.type || 'SYSTEM') === type);
                         const sample = cams[0];
                         const count = cams.length;
+                        const displayName = TYPE_LABELS[type] || type;
+                        
                         return (
-                          <tr key={model} style={{ height: '24px' }}>
+                          <tr key={type} style={{ height: '24px' }}>
                             <td className="text-center align-middle p-0.5" style={{ borderBottom: '1px solid #0f172a', borderRight: '1px solid #0f172a' }}>
                               <div className="flex items-center justify-center">
                                 <CameraLegendSymbolSvg type={sample.type} color={sample.color} size={18} />
                               </div>
                             </td>
-                            <td className="px-1 font-bold leading-tight text-slate-950 truncate" title={model} style={{ borderBottom: '1px solid #0f172a', borderRight: '1px solid #0f172a' }}>{model}</td>
+                            <td className="px-1 font-bold leading-tight text-slate-950 truncate" title={displayName} style={{ borderBottom: '1px solid #0f172a', borderRight: '1px solid #0f172a' }}>{displayName}</td>
                             <td className="text-center font-bold tabular-nums text-slate-950" style={{ borderBottom: '1px solid #0f172a', fontSize: '11px' }}>{count > 0 ? count : ''}</td>
                           </tr>
                         );
                       })}
-                      {uniqueModels.length === 0 && (
+                      {uniqueTypes.length === 0 && (
                         <tr><td colSpan={3} className="text-center py-2 text-slate-400">No cameras</td></tr>
                       )}
                     </tbody>

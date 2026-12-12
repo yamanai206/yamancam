@@ -282,14 +282,33 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
     
     const draft = draftRef.current;
     if (draft.type === 'wall' || draft.type === 'dashed_wall') {
-      const dx = Math.abs(x - startRef.current.x);
-      const dy = Math.abs(y - startRef.current.y);
+      const dx = x - startRef.current.x;
+      const dy = y - startRef.current.y;
       
       let snapX = x;
       let snapY = y;
 
-      if (dx < 25) snapX = startRef.current.x;
-      if (dy < 25) snapY = startRef.current.y;
+      // خوارزمية المحاذاة الذكية (Auto-Snap)
+      if (e.shiftKey) {
+        // محاذاة قسرية للزوايا (45 درجة) عند الضغط على Shift
+        const angle = Math.atan2(dy, dx);
+        const snapAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
+        const distance = Math.sqrt(dx*dx + dy*dy);
+        snapX = startRef.current.x + Math.cos(snapAngle) * distance;
+        snapY = startRef.current.y + Math.sin(snapAngle) * distance;
+      } else {
+        const absDx = Math.abs(dx);
+        const absDy = Math.abs(dy);
+
+        // إذا كان السحب رأسياً بشكل أساسي (dy أكبر بكثير من dx)
+        if (absDy > absDx * 1.5) {
+          snapX = startRef.current.x;
+        } 
+        // إذا كان السحب أفقياً بشكل أساسي (dx أكبر بكثير من dy)
+        else if (absDx > absDy * 1.5) {
+          snapY = startRef.current.y;
+        }
+      }
       
       draft.x2 = snapX; draft.y2 = snapY;
     } else if (['room', 'stairs', 'lift', 'parking', 'column'].includes(draft.type)) {
@@ -363,11 +382,11 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         const ddx = Math.abs(targetX - otherX);
         const ddy = Math.abs(targetY - otherY);
         
-        if (ddx < 25) {
+        // محاذاة المقبض أثناء السحب أيضاً
+        if (ddy > ddx * 1.5) { // سحب رأسي
           if (handle === 'start') newEl.x = otherX;
           else newEl.x2 = otherX;
-        }
-        if (ddy < 25) {
+        } else if (ddx > ddy * 1.5) { // سحب أفقي
           if (handle === 'start') newEl.y = otherY;
           else newEl.y2 = otherY;
         }
