@@ -8,12 +8,12 @@
   "description": "YAMANCAM - CCTV SPECIALIST APP",
   "icons": [
     {
-      "src": "/assets/aistudio/WhatsApp_Image_2026-11-27_at_8.50.15_AM_1ad203fc.jpeg",
+      "src": "/assets/aistudio/launchericon-192x192.png",
       "sizes": "192x192",
       "type": "image/jpeg"
     },
     {
-      "src": "/assets/aistudio/WhatsApp_Image_2026-11-27_at_8.50.15_AM_1ad203fc.jpeg",
+      "src": "/assets/aistudio/launchericon-512x512.png",
       "sizes": "512x512",
       "type": "image/jpeg"
     }
