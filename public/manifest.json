@@ -1,11 +1,11 @@
 {
-  "name": "YamanCam CCTV Suite",
+  "name": "YamanCam",
   "short_name": "YamanCam",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f8fafc",
-  "theme_color": "#1d4ed8",
-  "description": "نظام إدارة التقارير الفنية للمراقبة",
+  "theme_color": "#e5811b",
+  "description": "YAMANCAM - CCTV SPECIALIST APP",
   "icons": [
     {
       "src": "/assets/aistudio/WhatsApp_Image_2026-11-27_at_8.50.15_AM_1ad203fc.jpeg",
@@ -17,5 +17,6 @@
       "sizes": "512x512",
       "type": "image/jpeg"
     }
-  ]
+  ],
+  "id": "yamancam"
 }
