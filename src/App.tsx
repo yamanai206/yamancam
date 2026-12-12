@@ -202,6 +202,7 @@ export default function App() {
 
   const saveProjectToCloud = async (project: ProjectData) => {
     if (!user) return;
+     // 1. حفظ المشروع
     const { error } = await supabase.from('projects').upsert({
       id: project.id,
       owner_id: user.id,
@@ -209,23 +210,22 @@ export default function App() {
       data: project,
       updated_at: new Date().toISOString(),
     });
+
     if (error) {
       console.error('Error saving project:', error);
       showToast(tr('فشل حفظ المشروع في السحابة.', 'Failed to save project to cloud.'));
+      return;
     }
-  };
 
-  const updateActiveProject = (updater: (prev: ProjectData) => ProjectData) => {
-    setProjects((prev) =>
-      prev.map((p) => {
-        if (p.id === activeProject.id) {
-          const updated = updater(p);
-          saveProjectToCloud(updated);
-          return updated;
-        }
-        return p;
-      })
-    );
+    // 2. تسجيل النشاط (Activity Log)
+    await supabase.from('activity_logs').insert({
+      user_id: user.id,
+      user_email: user.email,
+      action_type: 'UPDATE_PROJECT',
+      target_name: project.facilityName,
+      details: tr('تحديث بيانات المشروع', 'Project data updated')
+    });
+  };
   };
 
   const handleNewProject = async () => {
