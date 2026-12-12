@@ -1,6 +1,5 @@
 import React from 'react';
-import { CameraFormType, CompanySettings, FloorPlanSheet, ProjectData } from '../../types/project';
-import { LEGEND_DEFINITIONS } from '../../data/defaultProject';
+import { CompanySettings, FloorPlanSheet, ProjectData } from '../../types/project';
 import { CameraLegendSymbolSvg, CompanyLogoSvg, CompanyStampSvg, ICamLogoSvg } from './DocumentAssets';
 import { FloorPlanCanvasSvg } from './FloorPlanCanvasSvg';
 
@@ -11,39 +10,14 @@ interface Props {
   registerPageRef?: (index: number, el: HTMLDivElement | null) => void;
 }
 
-export function getFloorLegendCounts(sheet: FloorPlanSheet): Record<CameraFormType, number> {
-  const counts: Record<CameraFormType, number> = {
-    WDR_DOME_4MP: 0, WDR_DOME_4MP_VF: 0, DOME_2MP: 0, WDR_BULLET_4MP: 0,
-    WDR_BULLET_4MP_VF: 0, BULLET_2MP: 0, BULLET_4MP: 0, BULLET_COLORVU_4MP: 0, DOME_4MP: 0,
-  };
-
-  const cams = sheet.cameras || [];
-  for (const cam of cams) {
-    if (cam.type !== 'SYSTEM' && cam.type in counts) {
-      counts[cam.type as CameraFormType] += 1;
-    }
-  }
-
-  if (sheet.manualLegendOverrides) {
-    for (const [k, v] of Object.entries(sheet.manualLegendOverrides)) {
-      if (typeof v === 'number' && !isNaN(v)) {
-        counts[k as CameraFormType] = v;
-      }
-    }
-  }
-
-  return counts;
-}
-
 export const DrawingSheetDoc: React.FC<Props> = ({ project, company, sheets, registerPageRef }) => {
   const activeSheets = sheets || project.floorPlans || [];
 
   return (
     <div className="flex flex-col items-center gap-6">
       {activeSheets.map((sheet, idx) => {
-        const legendCounts = getFloorLegendCounts(sheet);
-        const elements = sheet.elements || [];
-        const cameras = sheet.cameras || [];
+        // استخراج الموديلات الفريدة الموجودة في هذا المخطط فقط
+        const uniqueModels = Array.from(new Set(sheet.cameras.map(c => c.model || 'UNKNOWN')));
 
         return (
           <div
@@ -56,7 +30,7 @@ export const DrawingSheetDoc: React.FC<Props> = ({ project, company, sheets, reg
             <div className="w-full h-full flex p-[5px]" style={{ border: '1.5px solid #0f172a', boxSizing: 'border-box' }}>
               <div className="flex-1 h-full relative overflow-hidden mr-2" style={{ border: '1.2px solid #0f172a', boxSizing: 'border-box' }}>
                 <div className="w-full h-full">
-                  {sheet.imageDataUrl || elements.length > 0 || cameras.length > 0 ? (
+                  {sheet.imageDataUrl || (sheet.elements && sheet.elements.length > 0) || (sheet.cameras && sheet.cameras.length > 0) ? (
                     <FloorPlanCanvasSvg sheet={sheet} showGrid={false} interactive={false} />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center" style={{ backgroundImage: 'linear-gradient(to right, rgba(148,163,184,0.14) 1px, transparent 1px), linear-gradient(to bottom, rgba(148,163,184,0.14) 1px, transparent 1px)', backgroundSize: '28px 28px' }}>
@@ -85,16 +59,25 @@ export const DrawingSheetDoc: React.FC<Props> = ({ project, company, sheets, reg
                   <table className="w-full border-collapse" style={{ tableLayout: 'fixed', fontSize: '7.4px' }}>
                     <colgroup><col style={{ width: '24%' }} /><col style={{ width: '58%' }} /><col style={{ width: '18%' }} /></colgroup>
                     <tbody>
-                      {LEGEND_DEFINITIONS.map((item) => {
-                        const count = legendCounts[item.type];
+                      {uniqueModels.map((model) => {
+                        const cams = sheet.cameras.filter(c => (c.model || 'UNKNOWN') === model);
+                        const sample = cams[0];
+                        const count = cams.length;
                         return (
-                          <tr key={item.type} style={{ height: '24px' }}>
-                            <td className="text-center align-middle p-0.5" style={{ borderBottom: '1px solid #0f172a', borderRight: '1px solid #0f172a' }}><div className="flex items-center justify-center"><CameraLegendSymbolSvg type={item.type} size={18} /></div></td>
-                            <td className="px-1 font-bold leading-tight text-slate-950" style={{ borderBottom: '1px solid #0f172a', borderRight: '1px solid #0f172a' }}>{item.label}</td>
+                          <tr key={model} style={{ height: '24px' }}>
+                            <td className="text-center align-middle p-0.5" style={{ borderBottom: '1px solid #0f172a', borderRight: '1px solid #0f172a' }}>
+                              <div className="flex items-center justify-center">
+                                <CameraLegendSymbolSvg type={sample.type} color={sample.color} size={18} />
+                              </div>
+                            </td>
+                            <td className="px-1 font-bold leading-tight text-slate-950 truncate" title={model} style={{ borderBottom: '1px solid #0f172a', borderRight: '1px solid #0f172a' }}>{model}</td>
                             <td className="text-center font-bold tabular-nums text-slate-950" style={{ borderBottom: '1px solid #0f172a', fontSize: '11px' }}>{count > 0 ? count : ''}</td>
                           </tr>
                         );
                       })}
+                      {uniqueModels.length === 0 && (
+                        <tr><td colSpan={3} className="text-center py-2 text-slate-400">No cameras</td></tr>
+                      )}
                     </tbody>
                   </table>
                 </div>

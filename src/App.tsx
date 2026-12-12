@@ -106,7 +106,7 @@ export default function App() {
         console.error('Error fetching company settings:', err);
       }
 
-      // 2. جلب المشاريع مع تطهير البيانات القديمة لمنع الانهيار
+      // 2. جلب المشاريع مع تطهير البيانات القديمة والتالفة
       try {
         const { data, error } = await supabase
           .from('projects')
@@ -118,14 +118,11 @@ export default function App() {
         const loadedProjects = (data || []).map((row) => {
           const proj = row.data as ProjectData;
           
-          // حماية حقول UPS
           if (proj.ups && !Array.isArray(proj.ups)) proj.ups = [proj.ups as any]; 
           else if (!proj.ups) proj.ups = [];
           
-          // حماية حقول الشاشات
           if (!proj.monitors) proj.monitors = [];
 
-          // حماية المخططات من مشكلة t.elements is not iterable
           if (proj.floorPlans && Array.isArray(proj.floorPlans)) {
             proj.floorPlans = proj.floorPlans.map(sheet => ({
               ...sheet,
@@ -147,7 +144,7 @@ export default function App() {
         });
         
         if (loadedProjects.length === 0) {
-          const fresh = createBlankProject('مشروع جديد');
+          const fresh = createBlankProject(tr('مشروع جديد', 'New Project'));
           loadedProjects.push(fresh);
           saveProjectToCloud(fresh).catch(console.error); 
         }
@@ -157,7 +154,7 @@ export default function App() {
       } catch (err) {
         console.error('Error fetching projects:', err);
         showToast(tr('فشل الاتصال بقاعدة البيانات.', 'Failed to connect to database.'));
-        const fallbackProject = createBlankProject('مشروع مؤقت (غير متصل)');
+        const fallbackProject = createBlankProject(tr('مشروع مؤقت (غير متصل)', 'Temporary Project (Offline)'));
         setProjects([fallbackProject]);
         setActiveProjectId(fallbackProject.id);
       } finally {
@@ -166,7 +163,7 @@ export default function App() {
     };
 
     fetchCloudData();
-  }, [user?.id, isAdmin]);
+  }, [user?.id, isAdmin, tr]);
 
   const activeProject = useMemo(
     () => projects.find((p) => p.id === activeProjectId) || projects[0],
@@ -232,7 +229,7 @@ export default function App() {
   };
 
   const handleNewProject = async () => {
-    const fresh = createBlankProject(`UAQ PROJECT ${projects.length + 1}`);
+    const fresh = createBlankProject(`${tr('مشروع أم القيوين', 'UAQ PROJECT')} ${projects.length + 1}`);
     setProjects((prev) => [fresh, ...prev]);
     setActiveProjectId(fresh.id);
     await saveProjectToCloud(fresh);
@@ -254,7 +251,6 @@ export default function App() {
     showToast(tr(`تم نسخ المشروع: ${copy.facilityName}`, `Duplicated project: ${copy.facilityName}`));
   };
 
-  // تم إضافة رسالة تأكيد لمنع الحذف بالخطأ
   const handleDeleteProject = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (projects.length <= 1) {
@@ -353,6 +349,7 @@ export default function App() {
             channels: (r.channels || '16 CH').trim().toUpperCase(),
             model: (r.model || '').trim().toUpperCase(),
             serialNumber: (r.serialNumber || '').trim().toUpperCase(),
+            recordingDate: r.recordingDate || '',
           };
         });
       }
@@ -422,7 +419,7 @@ export default function App() {
           setProjects((prev) => [imported, ...prev]);
           setActiveProjectId(imported.id);
           await saveProjectToCloud(imported);
-          showToast(tr(`تم الاستيراد: ${imported.facilityName}`, `Imported`));
+          showToast(tr(`تم الاستيراد: ${imported.facilityName}`, `Imported: ${imported.facilityName}`));
         }
       } catch {
         showToast(tr('تعذر قراءة ملف JSON.', 'Failed to read JSON.'));

@@ -64,7 +64,6 @@ export const DocumentPreviewHub: React.FC<Props> = ({ project, company }) => {
     }
   };
 
-  // إخفاء العناصر باستخدام left:-9999px لكي تتمكن مكتبة html-to-image من قراءتها أثناء التصدير
   const getWrapperStyle = (tabName: string): React.CSSProperties => {
     if (activeTab === tabName) return { display: 'flex', justifyContent: 'center', position: 'relative', width: '100%' };
     return { position: 'absolute', left: '-9999px', top: 0, opacity: 1, pointerEvents: 'none', display: 'flex', justifyContent: 'center', width: '100%' };
@@ -74,20 +73,20 @@ export const DocumentPreviewHub: React.FC<Props> = ({ project, company }) => {
     <div className="space-y-6">
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm sticky top-0 z-20">
         <div className="flex items-center gap-2 overflow-x-auto">
-          <button onClick={() => setActiveTab('inspection')} className={`px-4 py-2 text-sm font-bold rounded-md whitespace-nowrap ${activeTab === 'inspection' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'}`}>تفتيش</button>
-          <button onClick={() => setActiveTab('service')} className={`px-4 py-2 text-sm font-bold rounded-md whitespace-nowrap ${activeTab === 'service' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'}`}>صيانة</button>
-          <button onClick={() => setActiveTab('technical')} className={`px-4 py-2 text-sm font-bold rounded-md whitespace-nowrap ${activeTab === 'technical' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'}`}>قائمة فنية</button>
-          <button onClick={() => setActiveTab('drawing')} className={`px-4 py-2 text-sm font-bold rounded-md whitespace-nowrap ${activeTab === 'drawing' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'}`}>مخططات</button>
+          <button onClick={() => setActiveTab('inspection')} className={`px-4 py-2 text-sm font-bold rounded-md whitespace-nowrap ${activeTab === 'inspection' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'}`}>{tr('تقرير التفتيش', 'Inspection')}</button>
+          <button onClick={() => setActiveTab('service')} className={`px-4 py-2 text-sm font-bold rounded-md whitespace-nowrap ${activeTab === 'service' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'}`}>{tr('تقرير الصيانة', 'Service')}</button>
+          <button onClick={() => setActiveTab('technical')} className={`px-4 py-2 text-sm font-bold rounded-md whitespace-nowrap ${activeTab === 'technical' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'}`}>{tr('القائمة الفنية', 'Technical')}</button>
+          <button onClick={() => setActiveTab('drawing')} className={`px-4 py-2 text-sm font-bold rounded-md whitespace-nowrap ${activeTab === 'drawing' ? 'bg-blue-700 text-white' : 'bg-slate-100 text-slate-700'}`}>{tr('المخططات', 'Drawings')}</button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <button onClick={handleExportPNGs} disabled={isExporting} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-md disabled:opacity-50"><FileImage className="w-3.5 h-3.5" /> PNG</button>
+          <button onClick={handleExportPNGs} disabled={isExporting} className="inline-flex items-center gap-2 px-3 py-2 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-md disabled:opacity-50"><FileImage className="w-3.5 h-3.5" /> {tr('صور PNG', 'PNG')}</button>
           <div className="w-px h-6 bg-slate-300 mx-1"></div>
-          <button onClick={() => handleExportPDF('inspection')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 px-3 py-2 rounded-md">PDF تفتيش</button>
-          <button onClick={() => handleExportPDF('service')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 px-3 py-2 rounded-md">PDF صيانة</button>
-          <button onClick={() => handleExportPDF('technical')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 px-3 py-2 rounded-md">PDF فنية</button>
-          <button onClick={() => handleExportPDF('drawing')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 px-3 py-2 rounded-md">PDF مخطط</button>
-          <button onClick={() => handleExportPDF()} disabled={isExporting} className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 rounded-md ml-2">{isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />} تصدير الكل</button>
+          <button onClick={() => handleExportPDF('inspection')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 px-3 py-2 rounded-md">{tr('PDF التفتيش', 'Inspection PDF')}</button>
+          <button onClick={() => handleExportPDF('service')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 px-3 py-2 rounded-md">{tr('PDF الصيانة', 'Service PDF')}</button>
+          <button onClick={() => handleExportPDF('technical')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 px-3 py-2 rounded-md">{tr('PDF الفنية', 'Technical PDF')}</button>
+          <button onClick={() => handleExportPDF('drawing')} disabled={isExporting} className="text-xs font-bold text-blue-700 bg-blue-50 px-3 py-2 rounded-md">{tr('PDF المخططات', 'Drawings PDF')}</button>
+          <button onClick={() => handleExportPDF()} disabled={isExporting} className="inline-flex items-center gap-2 px-4 py-2 text-xs font-bold text-white bg-slate-900 rounded-md ml-2">{isExporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <FileDown className="w-3.5 h-3.5" />} {tr('تصدير الكل', 'Export All')}</button>
         </div>
       </div>
 
