@@ -26,7 +26,6 @@ import {
   CameraLocation,
   CompanySettings,
   ExtractedPayload,
-  HddItem,
   ProjectData,
   RecorderItem,
 } from './types/project';
@@ -78,6 +77,38 @@ export default function App() {
   const [aboutOpen, setAboutOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const importJsonRef = useRef<HTMLInputElement>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => setToastMessage((prev) => (prev === msg ? null : prev)), 3200);
+  };
+
+  const saveProjectToCloud = async (project: ProjectData) => {
+    if (!user) return;
+    // 1. حفظ المشروع
+    const { error } = await supabase.from('projects').upsert({
+      id: project.id,
+      owner_id: user.id,
+      facility_name: project.facilityName,
+      data: project,
+      updated_at: new Date().toISOString(),
+    });
+
+    if (error) {
+      console.error('Error saving project:', error);
+      showToast(tr('فشل حفظ المشروع في السحابة.', 'Failed to save project to cloud.'));
+      return;
+    }
+
+    // 2. تسجيل النشاط (Activity Log)
+    await supabase.from('activity_logs').insert({
+      user_id: user.id,
+      user_email: user.email,
+      action_type: 'UPDATE_PROJECT',
+      target_name: project.facilityName,
+      details: tr('تحديث بيانات المشروع', 'Project data updated')
+    });
+  };
 
   // جلب إعدادات الشركة والمشاريع من Supabase
   useEffect(() => {
@@ -170,14 +201,22 @@ export default function App() {
     [projects, activeProjectId]
   );
 
+  const updateActiveProject = (updater: ProjectData | ((prev: ProjectData) => ProjectData)) => {
+    if (!activeProject) return;
+    const updated = typeof updater === 'function' ? updater(activeProject) : updater;
+    const withTimestamp: ProjectData = {
+      ...updated,
+      updatedAt: new Date().toISOString(),
+    };
+    setProjects((prev) =>
+      prev.map((p) => (p.id === withTimestamp.id ? withTimestamp : p))
+    );
+    saveProjectToCloud(withTimestamp).catch(console.error);
+  };
+
   const handleChangeCloudSync = (next: CloudSyncSettings) => {
     setCloudSync(next);
     saveCloudSyncSettings(next);
-  };
-
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage((prev) => (prev === msg ? null : prev)), 3200);
   };
 
   const handleCompanySettingsChange = async (newSettings: CompanySettings) => {
@@ -198,34 +237,6 @@ export default function App() {
       console.error(err);
       showToast(tr('فشل حفظ إعدادات الشركة.', 'Failed to save company settings.'));
     }
-  };
-
-  const saveProjectToCloud = async (project: ProjectData) => {
-    if (!user) return;
-     // 1. حفظ المشروع
-    const { error } = await supabase.from('projects').upsert({
-      id: project.id,
-      owner_id: user.id,
-      facility_name: project.facilityName,
-      data: project,
-      updated_at: new Date().toISOString(),
-    });
-
-    if (error) {
-      console.error('Error saving project:', error);
-      showToast(tr('فشل حفظ المشروع في السحابة.', 'Failed to save project to cloud.'));
-      return;
-    }
-
-    // 2. تسجيل النشاط (Activity Log)
-    await supabase.from('activity_logs').insert({
-      user_id: user.id,
-      user_email: user.email,
-      action_type: 'UPDATE_PROJECT',
-      target_name: project.facilityName,
-      details: tr('تحديث بيانات المشروع', 'Project data updated')
-    });
-  };
   };
 
   const handleNewProject = async () => {
