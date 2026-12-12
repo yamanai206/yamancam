@@ -288,9 +288,7 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
       let snapX = x;
       let snapY = y;
 
-      // خوارزمية المحاذاة الذكية (Auto-Snap)
       if (e.shiftKey) {
-        // محاذاة قسرية للزوايا (45 درجة) عند الضغط على Shift
         const angle = Math.atan2(dy, dx);
         const snapAngle = Math.round(angle / (Math.PI / 4)) * (Math.PI / 4);
         const distance = Math.sqrt(dx*dx + dy*dy);
@@ -300,12 +298,9 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         const absDx = Math.abs(dx);
         const absDy = Math.abs(dy);
 
-        // إذا كان السحب رأسياً بشكل أساسي (dy أكبر بكثير من dx)
         if (absDy > absDx * 1.5) {
           snapX = startRef.current.x;
-        } 
-        // إذا كان السحب أفقياً بشكل أساسي (dx أكبر بكثير من dy)
-        else if (absDx > absDy * 1.5) {
+        } else if (absDx > absDy * 1.5) {
           snapY = startRef.current.y;
         }
       }
@@ -323,8 +318,21 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
   const handlePointerUp = () => {
     if (draftRef.current) {
       const finalElement = { ...draftRef.current };
-      if ((finalElement.type === 'wall' || finalElement.type === 'dashed_wall') && Math.abs((finalElement.x2 || 0) - finalElement.x) < 10) finalElement.x2 = finalElement.x + 100;
-      if (finalElement.type === 'room' && (finalElement.width! < 10 || finalElement.height! < 10)) { finalElement.width = 100; finalElement.height = 100; }
+      
+      // إصلاح المشكلة: حساب الطول الإجمالي للجدار بدلاً من حساب المسافة الأفقية فقط
+      const dx = (finalElement.x2 || 0) - finalElement.x;
+      const dy = (finalElement.y2 || 0) - finalElement.y;
+      const length = Math.sqrt(dx * dx + dy * dy);
+
+      if ((finalElement.type === 'wall' || finalElement.type === 'dashed_wall') && length < 10) {
+        finalElement.x2 = finalElement.x + 100;
+        finalElement.y2 = finalElement.y;
+      }
+      
+      if (finalElement.type === 'room' && (finalElement.width! < 10 || finalElement.height! < 10)) { 
+        finalElement.width = 100; 
+        finalElement.height = 100; 
+      }
       
       const newPlans = project.floorPlans.map(s => s.id === activeSheet.id ? { ...s, elements: [...(s.elements || []), finalElement] } : s);
       commitChange(newPlans);
@@ -382,11 +390,10 @@ export const DrawingStudioPanel: React.FC<Props> = ({ project, onChange }) => {
         const ddx = Math.abs(targetX - otherX);
         const ddy = Math.abs(targetY - otherY);
         
-        // محاذاة المقبض أثناء السحب أيضاً
-        if (ddy > ddx * 1.5) { // سحب رأسي
+        if (ddy > ddx * 1.5) {
           if (handle === 'start') newEl.x = otherX;
           else newEl.x2 = otherX;
-        } else if (ddx > ddy * 1.5) { // سحب أفقي
+        } else if (ddx > ddy * 1.5) {
           if (handle === 'start') newEl.y = otherY;
           else newEl.y2 = otherY;
         }
